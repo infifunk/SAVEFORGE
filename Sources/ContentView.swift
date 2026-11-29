@@ -4108,7 +4108,7 @@ enum MinecraftZipExtractor {
         }
     }
 
-    private     private static func inflate(_ input: Data, expectedSize: Int) throws -> Data {
+    private static func inflate(_ input: Data, expectedSize: Int) throws -> Data {
         guard expectedSize >= 0 else { throw zipError("Invalid uncompressed file size.") }
         if expectedSize == 0 { return Data() }
         var output = Data(count: expectedSize)
@@ -4130,7 +4130,7 @@ enum MinecraftZipExtractor {
         return output
     }
 
-ic func findEOCD(in data: Data) -> Int? {
+    private static func findEOCD(in data: Data) -> Int? {
         let lower = max(0, data.count - 65_557)
         if data.count < 22 { return nil }
         for offset in stride(from: data.count - 22, through: lower, by: -1) {
