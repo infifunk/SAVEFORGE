@@ -1634,7 +1634,7 @@ private final class StardewEditorViewController: UIViewController {
         content.addArrangedSubview(button("Back to Stardew Valley") { [weak self] in self?.navigationController?.popViewController(animated: true) })
     }
 
-    private func createToolAndInsert(xml: String, className: String, displayName: String) -> String? {
+    private func createToolAndInsert(xml: String, className: String, displayName: String, targetSlot: Int? = nil) -> String? {
         var sourceXML = xml.replacingOccurrences(of: #"\(fragment)"#, with: "")
 
         if !sourceXML.contains("xmlns:xsi="),
@@ -1700,21 +1700,20 @@ private final class StardewEditorViewController: UIViewController {
            typeRegex.firstMatch(in: inventoryBody, range: NSRange(inventoryBody.startIndex..., in: inventoryBody)) != nil {
             return nil
         }
-        if let emptySlot = inventoryBody.range(
-            of: #"<Item\s+xsi:nil="true"\s*/>"#,
-            options: .regularExpression
-        ) {
-            let targetRange = emptySlotInXML(
-                xml: sourceXML,
-                bodyStart: itemsContents.lowerBound,
-                body: inventoryBody,
-                localRange: emptySlot
-            )
+        let serializedSlots = inventorySlotFragments(in: sourceXML)
+        if let targetSlot {
+            guard targetSlot >= 0, targetSlot < 120 else { return nil }
+            var slots = serializedSlots
+            while slots.count <= targetSlot { slots.append("<Item xsi:nil=\"true\" />") }
+            guard slots[targetSlot].contains("xsi:nil=\"true\"") else { return nil }
+            slots[targetSlot] = fragment
             var updated = sourceXML
-            updated.replaceSubrange(targetRange, with: fragment)
+            updated.replaceSubrange(itemsContents, with: slots.joined())
             return updated
         }
-
+        if let empty = serializedSlots.firstIndex(where: { $0.contains("xsi:nil=\"true\"") }) {
+            return replaceInventorySlot(xml: sourceXML, index: empty, fragment: fragment)
+        }
         var updated = sourceXML
         updated.insert(contentsOf: fragment, at: itemsContents.upperBound)
         return updated
@@ -1747,57 +1746,171 @@ private final class StardewEditorViewController: UIViewController {
     }
 
     private func showInventoryEditor(_ xml: String) {
+        let slots = inventorySlotFragments(in: xml)
         let catalog = StardewCatalogManager.inventoryCatalog()
         let tools = StardewCatalogManager.toolCatalog()
-        let entries = inventoryItems(in: xml)
-        let ordinaryEntries = entries.filter { $0.id != -1 }
-        let toolEntries = entries.filter { $0.id == -1 }
-
+        let occupied = slots.compactMap { inventoryEntry(from: $0) }
         content.addArrangedSubview(label("FARM INVENTORY", size: 15, color: gold))
-        content.addArrangedSubview(label("Unified item and tool inventory · tap a slot to edit it, or an empty slot to add something.", size: 10, color: muted, bold: false))
-        content.addArrangedSubview(label("OFFLINE CATALOG · \(catalog.count) ITEMS · \(tools.count) TOOL TYPES", size: 9, color: installedCountColor(catalog.count, tools.count)))
-
-        let slotCount = max(24, min(36, entries.count + 12))
-        let grid = UIStackView()
-        grid.axis = .vertical
-        grid.spacing = 7
+        content.addArrangedSubview(label("Serialized slot editor · empty slots are preserved · tap any slot to edit, move, remove, or add", size: 10, color: muted, bold: false))
+        content.addArrangedSubview(label("\(occupied.count) ITEMS · \(slots.count) SERIALIZED SLOTS · OFFLINE CATALOG \(catalog.count + tools.count)", size: 9, color: installedCountColor(catalog.count, tools.count)))
+        let slotCount = max(24, min(120, slots.count + 12))
+        let grid = UIStackView(); grid.axis = .vertical; grid.spacing = 7
         for rowStart in stride(from: 0, to: slotCount, by: 6) {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.spacing = 7
-            row.distribution = .fillEqually
+            let row = UIStackView(); row.axis = .horizontal; row.spacing = 7; row.distribution = .fillEqually
             for slot in rowStart..<min(rowStart + 6, slotCount) {
                 let button = UIButton(type: .system)
-                button.backgroundColor = panel
-                button.layer.cornerRadius = 9
-                button.layer.borderWidth = 1
+                button.backgroundColor = panel; button.layer.cornerRadius = 9; button.layer.borderWidth = 1
                 button.layer.borderColor = gold.withAlphaComponent(0.30).cgColor
                 button.titleLabel?.font = .systemFont(ofSize: 9, weight: .semibold)
-                button.titleLabel?.numberOfLines = 3
-                button.titleLabel?.textAlignment = .center
+                button.titleLabel?.numberOfLines = 3; button.titleLabel?.textAlignment = .center
                 button.heightAnchor.constraint(equalToConstant: 58).isActive = true
-                if entries.indices.contains(slot) {
-                    let entry = entries[slot]
-                    let symbol = entry.id == -1 ? "⚒" : "◆"
-                    let quantity = entry.id == -1 ? "" : "\n×\(entry.quantity)"
-                    button.setTitle("\(symbol)\n\(entry.name)\(quantity)", for: .normal)
+                if slot < slots.count, let entry = inventoryEntry(from: slots[slot]) {
+                    let tool = entry.id == -1
+                    button.setTitle("\(tool ? "⚒" : "◆")\n\(entry.name)\n\(tool ? "TOOL" : "×\(entry.quantity)")", for: .normal)
                     button.setTitleColor(textColor, for: .normal)
-                    button.addAction(UIAction { [weak self] _ in self?.showUnifiedInventoryActions(slot: slot, entry: entry) }, for: .touchUpInside)
                 } else {
-                    button.setTitle("+\nEMPTY", for: .normal)
+                    button.setTitle("+\n\(slot < slots.count ? "EMPTY" : "NEW SLOT")", for: .normal)
                     button.setTitleColor(muted, for: .normal)
-                    button.addAction(UIAction { [weak self] _ in self?.presentUnifiedAddMenu() }, for: .touchUpInside)
                 }
+                button.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    if slot < slots.count, let entry = self.inventoryEntry(from: slots[slot]) {
+                        self.showUnifiedInventoryActions(slot: slot, entry: entry)
+                    } else { self.presentUnifiedAddMenu(targetSlot: slot) }
+                }, for: .touchUpInside)
                 row.addArrangedSubview(button)
             }
             while row.arrangedSubviews.count < 6 { row.addArrangedSubview(UIView()) }
             grid.addArrangedSubview(row)
         }
         content.addArrangedSubview(grid)
-        content.addArrangedSubview(label("ITEMS · \(ordinaryEntries.count)     TOOLS · \(toolEntries.count)", size: 10, color: gold))
-        content.addArrangedSubview(button("ADD ITEM OR TOOL", detail: "Browse categorized item and tool catalogs") { [weak self] in self?.presentUnifiedAddMenu() })
+        content.addArrangedSubview(button("ADD ITEM OR TOOL", detail: "Search the offline catalog and choose a slot") { [weak self] in self?.presentUnifiedAddMenu(targetSlot: nil) })
         content.addArrangedSubview(button("Export Edited Farm", detail: "Create a separate edited save copy") { [weak self] in self?.exportSave() })
         content.addArrangedSubview(button("Back to Stardew Valley") { [weak self] in self?.navigationController?.popViewController(animated: true) })
+    }
+
+    private func installedCountColor(_ itemCount: Int, _ toolCount: Int) -> UIColor {
+        return itemCount > 0 || toolCount > 0 ? UIColor.systemGreen : muted
+    }
+
+    private func presentUnifiedAddMenu(targetSlot: Int?) {
+        let menu = UIAlertController(title: "ADD TO INVENTORY", message: targetSlot.map { "Target slot \($0 + 1)" } ?? "Choose an item or tool.", preferredStyle: .actionSheet)
+        menu.addAction(UIAlertAction(title: "Browse Items", style: .default) { [weak self] _ in self?.presentUnifiedItemBrowser(targetSlot: targetSlot) })
+        menu.addAction(UIAlertAction(title: "Browse Tools", style: .default) { [weak self] _ in self?.presentUnifiedToolBrowser(targetSlot: targetSlot) })
+        menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = menu.popoverPresentationController { menu.popoverPresentationController?.sourceView = view; menu.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 40, width: 1, height: 1) }
+        present(menu, animated: true)
+    }
+
+    private func presentUnifiedItemBrowser(targetSlot: Int?) {
+        let catalog = StardewCatalogManager.inventoryCatalog()
+        guard !catalog.isEmpty else { showAlert("ITEM CATALOG NOT READY", "Download the Stardew game-data catalogs first."); return }
+        let prompt = UIAlertController(title: "SEARCH ITEMS", message: "\(catalog.count) offline catalog entries · enter part of an item name", preferredStyle: .alert)
+        prompt.addTextField { $0.placeholder = "Search item name"; $0.autocapitalizationType = .words }
+        prompt.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "SEARCH", style: .default) { [weak self] _ in
+            guard let self else { return }
+            let query = prompt.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let matches = catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || String($0.id) == query }
+            guard !matches.isEmpty else { self.showAlert("NO MATCHES", "Try another item name or numeric item ID."); return }
+            self.presentScrollMenu(title: "SELECT ITEM · \(matches.count) MATCHES", options: matches.map { "\($0.name)  ·  #\($0.id)" }) { [weak self] index in
+                guard let self, matches.indices.contains(index) else { return }
+                let item = matches[index]
+                let edit = UIAlertController(title: item.name, message: "Choose stack quantity and quality (0, 1, 2, or 4).", preferredStyle: .alert)
+                edit.addTextField { $0.placeholder = "Quantity"; $0.keyboardType = .numberPad; $0.text = "1" }
+                edit.addTextField { $0.placeholder = "Quality"; $0.keyboardType = .numberPad; $0.text = "0" }
+                edit.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+                edit.addAction(UIAlertAction(title: "ADD", style: .default) { [weak self] _ in
+                    guard let self, let q = Int(edit.textFields?.first?.text ?? "1"), let quality = Int(edit.textFields?.last?.text ?? "0"),
+                          (1...999).contains(q), [0,1,2,4].contains(quality),
+                          let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }),
+                          let updated = self.addObjectItem(xml: xml, id: item.id, name: item.name, quantity: q, quality: quality, targetSlot: targetSlot),
+                          self.isValidStardewXML(updated) else { self?.showAlert("INVALID ITEM", "Quantity must be 1–999 and quality must be 0, 1, 2, or 4."); return }
+                    self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+                })
+                self.present(edit, animated: true)
+            }
+        })
+        present(prompt, animated: true)
+    }
+
+    private func presentUnifiedToolBrowser(targetSlot: Int?) {
+        let catalog = StardewCatalogManager.toolCatalog()
+        guard !catalog.isEmpty else { showAlert("TOOL CATALOG NOT READY", "Download the Stardew game-data catalogs first."); return }
+        let prompt = UIAlertController(title: "SEARCH TOOLS", message: "Search the installed typed-tool catalog.", preferredStyle: .alert)
+        prompt.addTextField { $0.placeholder = "Tool name" }
+        prompt.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "SEARCH", style: .default) { [weak self] _ in
+            guard let self else { return }
+            let query = prompt.textFields?.first?.text ?? ""
+            let matches = catalog.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            guard !matches.isEmpty else { self.showAlert("NO MATCHES", "Try another tool name."); return }
+            self.presentScrollMenu(title: "SELECT TOOL", options: matches.map { $0.name }) { [weak self] index in
+                guard let self, matches.indices.contains(index), let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }),
+                      let updated = self.createToolAndInsert(xml: xml, className: matches[index].className, displayName: matches[index].name, targetSlot: targetSlot),
+                      self.isValidStardewXML(updated) else { self?.showAlert("TOOL NOT ADDED", "The tool could not be inserted into that slot."); return }
+                self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+            }
+        })
+        present(prompt, animated: true)
+    }
+
+    private func showUnifiedInventoryActions(slot: Int, entry: InventoryEntry) {
+        let alert = UIAlertController(title: entry.name, message: "Serialized slot \(slot + 1)", preferredStyle: .actionSheet)
+        if entry.id == -1 {
+            alert.addAction(UIAlertAction(title: "Change Upgrade Level", style: .default) { [weak self] _ in self?.promptToolUpgrade(slot: slot, entry: entry) })
+        } else {
+            alert.addAction(UIAlertAction(title: "Change Quantity", style: .default) { [weak self] _ in self?.promptInventoryValue(slot: slot, entry: entry, editingQuality: false) })
+            alert.addAction(UIAlertAction(title: "Change Quality", style: .default) { [weak self] _ in self?.promptInventoryValue(slot: slot, entry: entry, editingQuality: true) })
+        }
+        alert.addAction(UIAlertAction(title: "Move / Swap Slot", style: .default) { [weak self] _ in self?.promptMoveInventorySlot(slot) })
+        alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { [weak self] _ in
+            guard let self, let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }), let updated = self.replaceInventorySlot(xml: xml, index: slot, fragment: "<Item xsi:nil=\"true\" />"), self.isValidStardewXML(updated) else { return }
+            self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+        })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = alert.popoverPresentationController { alert.popoverPresentationController?.sourceView = view; alert.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 40, width: 1, height: 1) }
+        present(alert, animated: true)
+    }
+
+    private func promptMoveInventorySlot(_ source: Int) {
+        let prompt = UIAlertController(title: "MOVE / SWAP SLOT", message: "Enter destination slot number (1–120). Occupied slots swap places.", preferredStyle: .alert)
+        prompt.addTextField { $0.keyboardType = .numberPad; $0.placeholder = "Destination slot" }
+        prompt.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "MOVE", style: .default) { [weak self] _ in
+            guard let self, let destination = Int(prompt.textFields?.first?.text ?? ""), (1...120).contains(destination),
+                  let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }),
+                  let updated = self.moveInventorySlot(xml: xml, from: source, to: destination - 1), self.isValidStardewXML(updated) else { self?.showAlert("MOVE FAILED", "Choose a valid destination slot."); return }
+            self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+        })
+        present(prompt, animated: true)
+    }
+
+    private func promptToolUpgrade(slot: Int, entry: InventoryEntry) {
+        let prompt = UIAlertController(title: "TOOL UPGRADE", message: entry.name + " · supported levels 0–4", preferredStyle: .alert)
+        prompt.addTextField { $0.keyboardType = .numberPad; $0.text = "0"; $0.placeholder = "Upgrade level" }
+        prompt.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "SAVE", style: .default) { [weak self] _ in
+            guard let self, let level = Int(prompt.textFields?.first?.text ?? ""), (0...4).contains(level),
+                  let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }),
+                  let updated = self.updateToolUpgrade(xml: xml, slot: slot, level: level), self.isValidStardewXML(updated) else { self?.showAlert("INVALID LEVEL", "Upgrade level must be 0–4."); return }
+            self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+        })
+        present(prompt, animated: true)
+    }
+
+    private func promptInventoryValue(slot: Int, entry: InventoryEntry, editingQuality: Bool) {
+        let prompt = UIAlertController(title: editingQuality ? "CHANGE QUALITY" : "CHANGE QUANTITY", message: entry.name, preferredStyle: .alert)
+        prompt.addTextField { $0.keyboardType = .numberPad; $0.text = editingQuality ? "\(entry.quality)" : "\(entry.quantity)" }
+        prompt.addAction(UIAlertAction(title: "CANCEL", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "SAVE", style: .default) { [weak self] _ in
+            guard let self, let value = Int(prompt.textFields?.first?.text ?? ""),
+                  (editingQuality ? [0,1,2,4].contains(value) : (1...999).contains(value)),
+                  let xml = self.saveData.flatMap({ String(data: $0, encoding: .utf8) }),
+                  let updated = self.updateInventorySlotValue(xml: xml, slot: slot, tag: editingQuality ? "quality" : "Stack", value: value), self.isValidStardewXML(updated) else { self?.showAlert("INVALID VALUE", editingQuality ? "Quality must be 0, 1, 2, or 4." : "Quantity must be 1–999."); return }
+            self.saveData = updated.data(using: .utf8); self.showSection("Inventory")
+        })
+        present(prompt, animated: true)
     }
 
     private func installedCountColor(_ itemCount: Int, _ toolCount: Int) -> UIColor {
@@ -2036,70 +2149,112 @@ private final class StardewEditorViewController: UIViewController {
         return field
     }
 
-    private struct InventoryEntry {
-        let id: Int
-        let name: String
-        let quantity: Int
-        let quality: Int
+    private struct InventoryEntry { let id: Int; let name: String; let quantity: Int; let quality: Int }
+
+    private func inventorySlotFragments(in xml: String) -> [String] {
+        guard let player = xmlElementContents(tag: "player", in: xml),
+              let range = xmlElementContents(tag: "items", in: xml, within: player) else { return [] }
+        let body = String(xml[range])
+        let pattern = #"<Item\\b[^>]*/>|<Item\\b[^>]*>.*?</Item\\s*>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
+        return regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { Range($0.range, in: body).map { String(body[$0]) } }
+    }
+
+    private func inventoryEntry(from item: String) -> InventoryEntry? {
+        if item.contains("xsi:nil=\"true\"") { return nil }
+        func value(_ tag: String) -> String? {
+            let pattern = "<" + tag + ">(.*?)</" + tag + ">"
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+                  let match = regex.firstMatch(in: item, range: NSRange(item.startIndex..., in: item)),
+                  let range = Range(match.range(at: 1), in: item) else { return nil }
+            return String(item[range])
+        }
+        if let match = item.range(of: #"xsi:type="([^"]+)""#, options: .regularExpression) {
+            let type = String(item[match]).replacingOccurrences(of: #"xsi:type=""#, with: "").replacingOccurrences(of: "\"", with: "")
+            let toolTypes = ["Axe","Hoe","Pickaxe","WateringCan","FishingRod","MeleeWeapon","Scythe","Pan","MilkPail","Shears"]
+            if toolTypes.contains(type) { return InventoryEntry(id: -1, name: value("DisplayName") ?? value("Name") ?? type, quantity: 1, quality: 0) }
+        }
+        guard let id = Int(value("parentSheetIndex") ?? ""), let name = value("DisplayName") ?? value("Name") ?? value("name") else { return nil }
+        return InventoryEntry(id: id, name: name, quantity: Int(value("Stack") ?? value("stack") ?? "1") ?? 1, quality: Int(value("quality") ?? "0") ?? 0)
     }
 
     private func inventoryItems(in xml: String) -> [InventoryEntry] {
-        guard let playerContents = xmlElementContents(tag: "player", in: xml),
-              let itemsContents = xmlElementContents(tag: "items", in: xml, within: playerContents) else { return [] }
-        let body = String(xml[itemsContents])
-        let pattern = #"<Item(?:\s+[^>]*)?>.*?</Item>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
-        return regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { match in
-            guard let range = Range(match.range, in: body) else { return nil }
-            let item = String(body[range])
-            func value(_ tag: String) -> String? {
-                let pattern = "<" + tag + ">(.*?)</" + tag + ">"
-                guard let expression = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
-                      let result = expression.firstMatch(in: item, range: NSRange(item.startIndex..., in: item)),
-                      let valueRange = Range(result.range(at: 1), in: item) else { return nil }
-                return String(item[valueRange])
-            }
-
-            let typePattern = #"xsi:type="([^"]+)""#
-            let typeExpression = try? NSRegularExpression(pattern: typePattern, options: [])
-            let typeMatch = typeExpression?.firstMatch(in: item, range: NSRange(item.startIndex..., in: item))
-            let type = typeMatch.flatMap { Range($0.range(at: 1), in: item).map { String(item[$0]) } }
-            if let type {
-                let toolTypes = ["Axe", "Hoe", "Pickaxe", "WateringCan", "FishingRod", "MeleeWeapon", "Scythe", "Pan", "MilkPail", "Shears"]
-                if toolTypes.contains(type) {
-                    let name = value("DisplayName") ?? value("Name") ?? type
-                    return InventoryEntry(id: -1, name: name, quantity: 1, quality: 0)
-                }
-            }
-
-            guard let id = Int(value("parentSheetIndex") ?? ""),
-                  let name = value("Name") ?? value("name") else { return nil }
-            return InventoryEntry(
-                id: id,
-                name: name,
-                quantity: Int(value("Stack") ?? value("stack") ?? "1") ?? 1,
-                quality: Int(value("quality") ?? "0") ?? 0
-            )
-        }
+        inventorySlotFragments(in: xml).compactMap { inventoryEntry(from: $0) }
     }
 
-    private func addObjectItem(xml: String, id: Int, name: String, quantity: Int, quality: Int) -> String? {
-        let safeName = name.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
+    private func replaceInventorySlot(xml: String, index: Int, fragment: String) -> String? {
+        guard let player = xmlElementContents(tag: "player", in: xml),
+              let range = xmlElementContents(tag: "items", in: xml, within: player) else { return nil }
+        let body = String(xml[range]); let slots = inventorySlotFragments(in: xml)
+        guard slots.indices.contains(index) else { return nil }
+        let pattern = #"<Item\\b[^>]*/>|<Item\\b[^>]*>.*?</Item\\s*>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let match = regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).dropFirst(index).first,
+              let slotRange = Range(match.range, in: body) else { return nil }
+        var changed = body; changed.replaceSubrange(slotRange, with: fragment)
+        var output = xml; output.replaceSubrange(range, with: changed); return output
+    }
+
+    private func moveInventorySlot(xml: String, from: Int, to: Int) -> String? {
+        guard from != to, from >= 0, to >= 0, to < 120,
+              var slots = Optional(inventorySlotFragments(in: xml)), slots.indices.contains(from) else { return nil }
+        let empty = "<Item xsi:nil=\"true\" />"
+        while slots.count <= to { slots.append(empty) }
+        slots.swapAt(from, to)
+        guard let player = xmlElementContents(tag: "player", in: xml),
+              let range = xmlElementContents(tag: "items", in: xml, within: player) else { return nil }
+        var output = xml; output.replaceSubrange(range, with: slots.joined()); return output
+    }
+
+    private func updateInventorySlotValue(xml: String, slot: Int, tag: String, value: Int) -> String? {
+        let slots = inventorySlotFragments(in: xml)
+        guard slots.indices.contains(slot), var item = Optional(slots[slot]), !item.contains("xsi:nil=\"true\"") else { return nil }
+        let tags = tag == "Stack" ? ["Stack", "stack"] : [tag]
+        var changed = false
+        for name in tags {
+            if let range = item.range(of: "<\\(name)>.*?</\\(name)>", options: .regularExpression) {
+                item.replaceSubrange(range, with: "<\\(name)>\\(value)</\\(name)>"); changed = true
+            }
+        }
+        if !changed && tag == "quality" { item = item.replacingOccurrences(of: "</Item>", with: "<quality>\\(value)</quality></Item>"); changed = true }
+        return changed ? replaceInventorySlot(xml: xml, index: slot, fragment: item) : nil
+    }
+
+    private func updateToolUpgrade(xml: String, slot: Int, level: Int) -> String? {
+        let slots = inventorySlotFragments(in: xml)
+        guard slots.indices.contains(slot), var item = Optional(slots[slot]), item.contains("xsi:type=") else { return nil }
+        if let range = item.range(of: "<upgradeLevel>.*?</upgradeLevel>", options: .regularExpression) {
+            item.replaceSubrange(range, with: "<upgradeLevel>\\(level)</upgradeLevel>")
+        } else { item = item.replacingOccurrences(of: "</Item>", with: "<upgradeLevel>\\(level)</upgradeLevel></Item>") }
+        return replaceInventorySlot(xml: xml, index: slot, fragment: item)
+    }
+
+    private func isValidStardewXML(_ xml: String) -> Bool {
+        guard let data = xml.data(using: .utf8) else { return false }
+        let parser = XMLParser(data: data); parser.shouldResolveExternalEntities = false
+        return parser.parse()
+    }
+
+    private func addObjectItem(xml: String, id: Int, name: String, quantity: Int, quality: Int, targetSlot: Int? = nil) -> String? {
+        let safeName = name.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         let fragment = """
         <Item xsi:type="Object"><isLostItem>false</isLostItem><category>-79</category><hasBeenInInventory>true</hasBeenInInventory><name>Object</name><ItemId>\(id)</ItemId><parentSheetIndex>\(id)</parentSheetIndex><specialItem>false</specialItem><SpecialVariable>0</SpecialVariable><DisplayName>\(safeName)</DisplayName><Name>\(safeName)</Name><Stack>\(quantity)</Stack><tileLocation><X>0</X><Y>0</Y></tileLocation><owner>0</owner><type>Basic</type><canBeSetDown>true</canBeSetDown><canBeGrabbed>true</canBeGrabbed><isHoedirt>false</isHoedirt><isSpawnedObject>false</isSpawnedObject><questItem>false</questItem><questId>0</questId><isOn>true</isOn><fragility>0</fragility><price>0</price><edibility>-300</edibility><stack>\(quantity)</stack><quality>\(quality)</quality><bigCraftable>false</bigCraftable><setOutdoors>false</setOutdoors><setIndoors>false</setIndoors><readyForHarvest>false</readyForHarvest><showNextIndex>false</showNextIndex><flipped>false</flipped><hasBeenPickedUpByFarmer>true</hasBeenPickedUpByFarmer><isRecipe>false</isRecipe><isLamp>false</isLamp><minutesUntilReady>0</minutesUntilReady></Item>
         """
-        if let open = xml.range(of: "<items>"), let close = xml.range(of: "</items>", range: open.upperBound..<xml.endIndex) {
-            var updated = xml
-            updated.insert(contentsOf: fragment, at: close.lowerBound)
-            return updated
+        var source = xml
+        if !source.contains("xmlns:xsi="), let root = source.range(of: "<SaveGame"), let end = source.range(of: ">", range: root.upperBound..<source.endIndex) { source.insert(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"", at: end.lowerBound) }
+        if let slot = targetSlot {
+            var slots = inventorySlotFragments(in: source)
+            guard slot >= 0, slot < 120 else { return nil }
+            while slots.count <= slot { slots.append("<Item xsi:nil=\"true\" />") }
+            guard slots[slot].contains("xsi:nil=\"true\"") else { return nil }
+            slots[slot] = fragment
+            guard let player = xmlElementContents(tag: "player", in: source), let range = xmlElementContents(tag: "items", in: source, within: player) else { return nil }
+            var output = source; output.replaceSubrange(range, with: slots.joined()); return output
         }
-        guard let playerOpen = xml.range(of: "<player>"),
-              let playerClose = xml.range(of: "</player>", range: playerOpen.upperBound..<xml.endIndex) else { return nil }
-        var updated = xml
-        updated.insert(contentsOf: "<items>\(fragment)</items>", at: playerClose.lowerBound)
-        return updated
+        let slots = inventorySlotFragments(in: source)
+        if let empty = slots.firstIndex(where: { $0.contains("xsi:nil=\"true\"") }) { return replaceInventorySlot(xml: source, index: empty, fragment: fragment) }
+        guard let player = xmlElementContents(tag: "player", in: source), let range = xmlElementContents(tag: "items", in: source, within: player) else { return nil }
+        var output = source; output.insert(contentsOf: fragment, at: range.upperBound); return output
     }
 
     private func removeInventoryItem(xml: String, index: Int) -> String? {
