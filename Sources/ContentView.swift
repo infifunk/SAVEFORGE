@@ -1722,7 +1722,7 @@ private final class StardewEditorViewController: UIViewController {
     private func xmlElementContents(tag: String, in xml: String, within outerRange: Range<String.Index>? = nil) -> Range<String.Index>? {
         let searchRange = outerRange ?? xml.startIndex..<xml.endIndex
         let escapedTag = NSRegularExpression.escapedPattern(for: tag)
-        let openPattern = "<\(escapedTag)\b[^>]*>"
+        let openPattern = "<\(escapedTag)\\b[^>]*>"
         let closePattern = "</\(escapedTag)\\s*>"
         guard let openRegex = try? NSRegularExpression(pattern: openPattern, options: []),
               let closeRegex = try? NSRegularExpression(pattern: closePattern, options: []) else { return nil }
