@@ -116,8 +116,9 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView {
-            LibraryScreen()
+        ZStack {
+            TabView {
+                LibraryScreen()
                 .tabItem {
                     Image(systemName: "square.grid.2x2")
                     Text("Library")
@@ -140,14 +141,83 @@ struct ContentView: View {
                     Image(systemName: "gearshape")
                     Text("Settings")
                 }
+            }
+            .tint(SF.accent)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationBarHidden(true)
+            .preferredColorScheme(.dark)
+            .onChange(of: scenePhase) { phase in
+                if phase == .active {
+                    themeManager.refreshForCalendarChange()
+                }
+            }
+
+            if themeManager.activeTheme == .christmasForge {
+                ChristmasSnowfall()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
-        .tint(SF.accent)
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationBarHidden(true)
-        .preferredColorScheme(.dark)
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                themeManager.refreshForCalendarChange()
+    }
+}
+
+// MARK: - Christmas theme effects
+
+private struct ChristmasSnowfall: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
+            Canvas { context, size in
+                let elapsed = timeline.date.timeIntervalSinceReferenceDate
+                for index in 0..<46 {
+                    let seed = Double(index)
+                    let speed = 15.0 + (seed.truncatingRemainder(dividingBy: 7.0) * 4.0)
+                    let travel = (elapsed * speed + seed * 31.0).truncatingRemainder(dividingBy: max(size.height + 24, 1))
+                    let y = travel - 12
+                    let drift = sin(elapsed * 0.55 + seed * 1.7) * 13
+                    let x = (seed * 67.37).truncatingRemainder(dividingBy: max(size.width, 1)) + drift
+                    let diameter = 1.8 + (seed.truncatingRemainder(dividingBy: 3.0) * 0.8)
+                    let rect = CGRect(x: x, y: y, width: diameter, height: diameter)
+                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.34 + (seed.truncatingRemainder(dividingBy: 5.0) * 0.10))))
+                }
+            }
+        }
+    }
+}
+
+private struct ChristmasLightsGarland: View {
+    private let bulbColors: [Color] = [
+        Color(red: 0.98, green: 0.16, blue: 0.20),
+        Color(red: 0.16, green: 0.88, blue: 0.38),
+        Color(red: 1.00, green: 0.82, blue: 0.28),
+        Color(red: 0.30, green: 0.68, blue: 1.00),
+        Color(red: 0.98, green: 0.16, blue: 0.20),
+        Color(red: 0.16, green: 0.88, blue: 0.38),
+        Color(red: 1.00, green: 0.82, blue: 0.28)
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: 3))
+                    path.addQuadCurve(
+                        to: CGPoint(x: geometry.size.width, y: 3),
+                        control: CGPoint(x: geometry.size.width / 2, y: 17)
+                    )
+                }
+                .stroke(Color(red: 0.10, green: 0.38, blue: 0.20), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(bulbColors.indices, id: \\.self) { index in
+                        Circle()
+                            .fill(bulbColors[index])
+                            .frame(width: 6, height: 6)
+                            .shadow(color: bulbColors[index].opacity(0.85), radius: 5)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, index.isMultiple(of: 2) ? 3 : 8)
+                    }
+                }
             }
         }
     }
@@ -235,27 +305,57 @@ private struct ForgeHeader: View {
 
     var body: some View {
         VStack(spacing: 9) {
-            ZStack {
-                Circle()
-                    .stroke(SF.gold, lineWidth: 4)
-                    .frame(width: 72, height: 72)
-                    .shadow(color: SF.gold.opacity(0.55), radius: 12)
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 62))
-                    .foregroundStyle(SF.gold)
-                Image(systemName: "hammer.fill")
-                    .font(.system(size: 25, weight: .black))
-                    .foregroundStyle(SF.accent)
-                    .shadow(color: SF.accent.opacity(0.8), radius: 8)
+            if themeManager.activeTheme == .christmasForge {
+                ChristmasLightsGarland()
+                    .frame(height: 24)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 2)
+
+                ZStack {
+                    Circle()
+                        .stroke(Color(red: 0.12, green: 0.48, blue: 0.25), lineWidth: 8)
+                        .frame(width: 66, height: 66)
+                    ForEach(0..<10, id: \\.self) { index in
+                        Image(systemName: "leaf.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(index.isMultiple(of: 2) ? Color(red: 0.12, green: 0.62, blue: 0.30) : Color(red: 0.07, green: 0.38, blue: 0.20))
+                            .rotationEffect(.degrees(Double(index) * 36))
+                            .offset(x: cos(Double(index) * .pi / 5) * 27, y: sin(Double(index) * .pi / 5) * 27)
+                    }
+                    Image(systemName: "snowflake")
+                        .font(.system(size: 27, weight: .bold))
+                        .foregroundStyle(.white)
+                    Circle().fill(Color(red: 0.92, green: 0.12, blue: 0.20)).frame(width: 8, height: 8).offset(x: -19, y: -18)
+                    Circle().fill(Color(red: 0.98, green: 0.78, blue: 0.22)).frame(width: 7, height: 7).offset(x: 20, y: 15)
+                    Circle().fill(Color(red: 0.92, green: 0.12, blue: 0.20)).frame(width: 7, height: 7).offset(x: 1, y: -29)
+                }
+                .frame(height: 76)
+                .shadow(color: Color.green.opacity(0.35), radius: 12)
+            } else {
+                ZStack {
+                    Circle()
+                        .stroke(SF.gold, lineWidth: 4)
+                        .frame(width: 72, height: 72)
+                        .shadow(color: SF.gold.opacity(0.55), radius: 12)
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 62))
+                        .foregroundStyle(SF.gold)
+                    Image(systemName: "hammer.fill")
+                        .font(.system(size: 25, weight: .black))
+                        .foregroundStyle(SF.accent)
+                        .shadow(color: SF.accent.opacity(0.8), radius: 8)
+                }
+                .frame(height: 76)
             }
-            .frame(height: 76)
 
             HStack(spacing: 0) {
                 Text("SAVE").foregroundStyle(SF.text)
                 Text("FORGE")
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [SF.gold, Color(red: 1, green: 0.9, blue: 0.62)],
+                            colors: themeManager.activeTheme == .christmasForge
+                                ? [Color(red: 0.92, green: 0.16, blue: 0.22), Color(red: 0.12, green: 0.82, blue: 0.38), .white]
+                                : [SF.gold, Color(red: 1, green: 0.9, blue: 0.62)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -267,7 +367,7 @@ private struct ForgeHeader: View {
 
             HStack(spacing: 8) {
                 Rectangle().fill(SF.accent).frame(width: 30, height: 1)
-                Text("UNIVERSAL GAME SAVE EDITOR FOR iOS")
+                Text(themeManager.activeTheme == .christmasForge ? "MERRY CHRISTMAS • GAME SAVE EDITOR" : "UNIVERSAL GAME SAVE EDITOR FOR iOS")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .tracking(1.7)
                     .foregroundStyle(SF.secondary)
@@ -372,14 +472,25 @@ private struct GameCard: View {
             RoundedRectangle(cornerRadius: 18)
                 .stroke(
                     LinearGradient(
-                        colors: [game.accent, SF.gold.opacity(0.58), SF.border],
+                        colors: themeManager.activeTheme == .christmasForge
+                            ? [Color(red: 0.90, green: 0.14, blue: 0.20), Color(red: 0.12, green: 0.68, blue: 0.30), .white.opacity(0.8)]
+                            : [game.accent, SF.gold.opacity(0.58), SF.border],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.2
+                    lineWidth: themeManager.activeTheme == .christmasForge ? 2 : 1.2
                 )
         }
-        .shadow(color: game.accent.opacity(0.13), radius: 11, y: 4)
+        .overlay(alignment: .top) {
+            if themeManager.activeTheme == .christmasForge {
+                ChristmasLightsGarland()
+                    .frame(height: 17)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: themeManager.activeTheme == .christmasForge ? Color.red.opacity(0.16) : game.accent.opacity(0.13), radius: 11, y: 4)
     }
 }
 
