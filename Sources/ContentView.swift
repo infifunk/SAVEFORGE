@@ -18,6 +18,11 @@ private enum SFTheme: String, CaseIterable, Identifiable {
     case midnight = "Midnight"
     case ember = "Ember"
     case forest = "Forest"
+    case christmasForge = "Christmas Forge"
+
+    static let standardThemes: [SFTheme] = [.cyberForge, .midnight, .ember, .forest]
+    static let holidayThemes: [SFTheme] = [.christmasForge]
+
     var id: String { rawValue }
     var description: String {
         switch self {
@@ -25,6 +30,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return "Cool blue accents with deep navy panels"
         case .ember: return "Warm orange and bronze accents"
         case .forest: return "Emerald accents with dark green panels"
+        case .christmasForge: return "Evergreen, winter gold, and festive red accents"
         }
     }
     var accent: Color {
@@ -33,6 +39,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.38, green: 0.63, blue: 1.00)
         case .ember: return Color(red: 1.00, green: 0.48, blue: 0.20)
         case .forest: return Color(red: 0.30, green: 0.82, blue: 0.55)
+        case .christmasForge: return Color(red: 0.12, green: 0.72, blue: 0.42)
         }
     }
     var gold: Color {
@@ -41,6 +48,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.65, green: 0.76, blue: 1.00)
         case .ember: return Color(red: 1.00, green: 0.72, blue: 0.36)
         case .forest: return Color(red: 0.76, green: 0.86, blue: 0.42)
+        case .christmasForge: return Color(red: 1.00, green: 0.76, blue: 0.30)
         }
     }
     var background: Color {
@@ -49,6 +57,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.012, green: 0.018, blue: 0.040)
         case .ember: return Color(red: 0.035, green: 0.018, blue: 0.012)
         case .forest: return Color(red: 0.012, green: 0.027, blue: 0.020)
+        case .christmasForge: return Color(red: 0.008, green: 0.025, blue: 0.018)
         }
     }
     var panel: Color {
@@ -57,6 +66,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.045, green: 0.060, blue: 0.105)
         case .ember: return Color(red: 0.085, green: 0.047, blue: 0.030)
         case .forest: return Color(red: 0.035, green: 0.075, blue: 0.052)
+        case .christmasForge: return Color(red: 0.025, green: 0.075, blue: 0.045)
         }
     }
     var artwork: Color {
@@ -65,6 +75,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.020, green: 0.032, blue: 0.070)
         case .ember: return Color(red: 0.045, green: 0.025, blue: 0.018)
         case .forest: return Color(red: 0.018, green: 0.045, blue: 0.030)
+        case .christmasForge: return Color(red: 0.012, green: 0.048, blue: 0.028)
         }
     }
     var border: Color { accent.opacity(0.34) }
@@ -77,12 +88,23 @@ private extension Notification.Name {
 private final class SFThemeManager: ObservableObject {
     static let shared = SFThemeManager()
     private let preferenceKey = "SAVEFORGE.SelectedTheme"
+
+    var activeTheme: SFTheme {
+        let month = Calendar.current.component(.month, from: Date())
+        return month == 12 && selectedTheme == .cyberForge ? .christmasForge : selectedTheme
+    }
+
     @Published var selectedTheme: SFTheme {
         didSet {
             UserDefaults.standard.set(selectedTheme.rawValue, forKey: preferenceKey)
             NotificationCenter.default.post(name: .saveforgeThemeDidChange, object: selectedTheme)
         }
     }
+    func refreshForCalendarChange() {
+        objectWillChange.send()
+        NotificationCenter.default.post(name: .saveforgeThemeDidChange, object: activeTheme)
+    }
+
     private init() {
         let saved = UserDefaults.standard.string(forKey: preferenceKey) ?? SFTheme.cyberForge.rawValue
         selectedTheme = SFTheme(rawValue: saved) ?? .cyberForge
@@ -91,6 +113,7 @@ private final class SFThemeManager: ObservableObject {
 
 struct ContentView: View {
     @ObservedObject private var themeManager = SFThemeManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -122,6 +145,11 @@ struct ContentView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarHidden(true)
         .preferredColorScheme(.dark)
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                themeManager.refreshForCalendarChange()
+            }
+        }
     }
 }
 
@@ -4730,7 +4758,7 @@ private struct SettingsScreen: View {
                                     Text("Choose the SAVEFORGE color theme").font(.system(size: 10)).foregroundStyle(SF.muted)
                                 }
                                 Spacer()
-                                Text(SFThemeManager.shared.selectedTheme.rawValue.uppercased())
+                                Text(SFThemeManager.shared.activeTheme.rawValue.uppercased())
                                     .font(.system(size: 8, weight: .black, design: .monospaced))
                                     .foregroundStyle(SF.gold)
                                 Image(systemName: "chevron.right").foregroundStyle(SF.gold)
@@ -4771,50 +4799,20 @@ private struct ThemeSettingsScreen: View {
                             Image(systemName: "paintpalette.fill").foregroundStyle(SF.accent)
                             Text("App Theme").font(.system(size: 13, weight: .bold)).foregroundStyle(SF.text)
                             Spacer()
-                            Text(themeManager.selectedTheme.rawValue.uppercased())
+                            Text(themeManager.activeTheme.rawValue.uppercased())
                                 .font(.system(size: 9, weight: .black, design: .monospaced))
                                 .foregroundStyle(SF.gold)
                         }
                         Text("Choose a color theme for SAVEFORGE. Your selection is saved automatically.")
                             .font(.system(size: 10)).foregroundStyle(SF.muted)
-                        ForEach(SFTheme.allCases) { theme in
-                            Button {
-                                themeManager.selectedTheme = theme
-                            } label: {
-                                HStack(spacing: 11) {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .fill(theme.background)
-                                        .frame(width: 38, height: 32)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 5)
-                                                .stroke(theme.accent.opacity(0.75), lineWidth: 1)
-                                        }
-                                        .overlay(alignment: .leading) {
-                                            Capsule().fill(theme.accent).frame(width: 5, height: 19).padding(.leading, 5)
-                                        }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(theme.rawValue)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(SF.text)
-                                        Text(theme.description)
-                                            .font(.system(size: 9))
-                                            .foregroundStyle(SF.muted)
-                                    }
-                                    Spacer()
-                                    if themeManager.selectedTheme == theme {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(theme.accent)
-                                    }
-                                }
-                                .padding(10)
-                                .background(themeManager.selectedTheme == theme ? theme.accent.opacity(0.10) : SF.background.opacity(0.55))
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 9)
-                                        .stroke(themeManager.selectedTheme == theme ? theme.accent.opacity(0.55) : SF.border.opacity(0.5), lineWidth: 1)
-                                }
-                            }
-                            .buttonStyle(.plain)
+                        SectionLabel(title: "STANDARD THEMES", detail: "CORE")
+                        ForEach(SFTheme.standardThemes) { theme in
+                            themeOption(theme)
+                        }
+
+                        SectionLabel(title: "HOLIDAY THEMES", detail: "SEASONAL")
+                        ForEach(SFTheme.holidayThemes) { theme in
+                            themeOption(theme)
                         }
                     }
                     .padding(13)
@@ -4830,6 +4828,46 @@ private struct ThemeSettingsScreen: View {
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    private func themeOption(_ theme: SFTheme) -> some View {
+        Button {
+            themeManager.selectedTheme = theme
+        } label: {
+            HStack(spacing: 11) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(theme.background)
+                    .frame(width: 38, height: 32)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(theme.accent.opacity(0.75), lineWidth: 1)
+                    }
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(theme.accent).frame(width: 5, height: 19).padding(.leading, 5)
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(theme.rawValue)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SF.text)
+                    Text(theme.description)
+                        .font(.system(size: 9))
+                        .foregroundStyle(SF.muted)
+                }
+                Spacer()
+                if themeManager.activeTheme == theme {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(theme.accent)
+                }
+            }
+            .padding(10)
+            .background(themeManager.activeTheme == theme ? theme.accent.opacity(0.10) : SF.background.opacity(0.55))
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(themeManager.activeTheme == theme ? theme.accent.opacity(0.55) : SF.border.opacity(0.5), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -5656,27 +5694,27 @@ private struct EditorModule {
 
 // MARK: - Shared theme colors
 private enum SF {
-    static var background: Color { SFThemeManager.shared.selectedTheme.background }
-    static var panel: Color { SFThemeManager.shared.selectedTheme.panel }
-    static var artwork: Color { SFThemeManager.shared.selectedTheme.artwork }
-    static var accent: Color { SFThemeManager.shared.selectedTheme.accent }
-    static var gold: Color { SFThemeManager.shared.selectedTheme.gold }
+    static var background: Color { SFThemeManager.shared.activeTheme.background }
+    static var panel: Color { SFThemeManager.shared.activeTheme.panel }
+    static var artwork: Color { SFThemeManager.shared.activeTheme.artwork }
+    static var accent: Color { SFThemeManager.shared.activeTheme.accent }
+    static var gold: Color { SFThemeManager.shared.activeTheme.gold }
     static let text = Color(red: 0.95, green: 0.97, blue: 0.99)
-    static var secondary: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.78) }
-    static var muted: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.52) }
-    static var border: Color { SFThemeManager.shared.selectedTheme.border }
+    static var secondary: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.78) }
+    static var muted: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.52) }
+    static var border: Color { SFThemeManager.shared.activeTheme.border }
 
-    static var bronze: Color { SFThemeManager.shared.selectedTheme.gold.opacity(0.82) }
-    static var copper: Color { SFThemeManager.shared.selectedTheme.gold.opacity(0.68) }
-    static var steel: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.72) }
-    static var steelBlue: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.88) }
-    static var slate: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.58) }
-    static var emerald: Color { SFThemeManager.shared.selectedTheme.accent }
-    static var farmGold: Color { SFThemeManager.shared.selectedTheme.gold }
-    static var violet: Color { SFThemeManager.shared.selectedTheme.accent.opacity(0.80) }
+    static var bronze: Color { SFThemeManager.shared.activeTheme.gold.opacity(0.82) }
+    static var copper: Color { SFThemeManager.shared.activeTheme.gold.opacity(0.68) }
+    static var steel: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.72) }
+    static var steelBlue: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.88) }
+    static var slate: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.58) }
+    static var emerald: Color { SFThemeManager.shared.activeTheme.accent }
+    static var farmGold: Color { SFThemeManager.shared.activeTheme.gold }
+    static var violet: Color { SFThemeManager.shared.activeTheme.accent.opacity(0.80) }
     static let crimson = Color(red: 0.82, green: 0.34, blue: 0.34)
-    static var amber: Color { SFThemeManager.shared.selectedTheme.gold }
-    static var teal: Color { SFThemeManager.shared.selectedTheme.accent }
+    static var amber: Color { SFThemeManager.shared.activeTheme.gold }
+    static var teal: Color { SFThemeManager.shared.activeTheme.accent }
     static let red = Color(red: 1.00, green: 0.00, blue: 0.00)
 }
 
