@@ -1,14 +1,6 @@
-name: Xcode iOS Build
+name: SAVEFORGE Manual Nightly Build
 
 on:
-  push:
-    branches:
-      - xcode-native
-  pull_request:
-    branches:
-      - main
-      - Test
-      - xcode-native
   workflow_dispatch:
 
 permissions:
@@ -16,9 +8,10 @@ permissions:
 
 jobs:
   build:
+    name: Build development IPA
     runs-on: macos-15-intel
     steps:
-      - name: Checkout repository
+      - name: Checkout selected branch
         uses: actions/checkout@v4
 
       - name: Select Xcode
@@ -76,32 +69,32 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             archive
 
-      - name: Package unsigned IPA
+      - name: Package development IPA
         run: |
           APP_PATH="$RUNNER_TEMP/SAVEFORGE.xcarchive/Products/Applications/SAVEFORGE.app"
           test -d "$APP_PATH"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/SAVEFORGE.app"
           cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$RUNNER_TEMP/SAVEFORGE-unsigned.ipa" Payload
-          test -s "$RUNNER_TEMP/SAVEFORGE-unsigned.ipa"
-          echo "Unsigned IPA created:"
-          ls -lh "$RUNNER_TEMP/SAVEFORGE-unsigned.ipa"
+          /usr/bin/zip -qry "$RUNNER_TEMP/SAVEFORGE-Nightly.ipa" Payload
+          test -s "$RUNNER_TEMP/SAVEFORGE-Nightly.ipa"
+          echo "Development IPA created:"
+          ls -lh "$RUNNER_TEMP/SAVEFORGE-Nightly.ipa"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
 
-      - name: Upload unsigned IPA
+      - name: Upload development IPA
         uses: actions/upload-artifact@v4
         with:
-          name: SAVEFORGE-Unsigned-IPA
-          path: ${{ runner.temp }}/SAVEFORGE-unsigned.ipa
+          name: SAVEFORGE-Nightly-IPA
+          path: ${{ runner.temp }}/SAVEFORGE-Nightly.ipa
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Xcode project
+      - name: Upload generated Xcode project
         uses: actions/upload-artifact@v4
         with:
-          name: SAVEFORGE-Xcode-Project
+          name: SAVEFORGE-Nightly-Xcode-Project
           path: |
             SAVEFORGE.xcodeproj
             project.yml
