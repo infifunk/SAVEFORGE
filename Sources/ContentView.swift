@@ -1512,7 +1512,7 @@ private final class StardewEditorViewController: UIViewController {
     }
 
     private func experienceValues(in xml: String) -> [String] {
-        let pattern = "<experiencePoints(?:\\s[^>]*)?>(.*?)</experiencePoints>"
+        let pattern = "<experiencePoints(?:\s[^>]*)?>(.*?)</experiencePoints>"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
               let match = regex.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)),
               let range = Range(match.range(at: 1), in: xml) else { return [] }
@@ -1533,7 +1533,7 @@ private final class StardewEditorViewController: UIViewController {
         }
         let values = rawValues.map { String(Int($0) ?? 0) }
         let fragment = "<experiencePoints>" + values.map { "<int>\($0)</int>" }.joined() + "</experiencePoints>"
-        let pattern = "<experiencePoints(?:\\s[^>]*)?>.*?</experiencePoints>"
+        let pattern = "<experiencePoints(?:\s[^>]*)?>.*?</experiencePoints>"
         if let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
            let match = regex.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)),
            let range = Range(match.range, in: xml) {
@@ -1560,7 +1560,7 @@ private final class StardewEditorViewController: UIViewController {
         if let open = xml.range(of: "<friendshipData>"),
            let close = xml.range(of: "</friendshipData>", range: open.upperBound..<xml.endIndex) {
             var body = String(xml[open.upperBound..<close.lowerBound])
-            let namePattern = "(<item>\\s*<key>\\s*<string>)" +
+            let namePattern = "(<item>\s*<key>\s*<string>)" +
                 NSRegularExpression.escapedPattern(for: villager) +
                 "(</string>.*?</item>)"
             if let regex = try? NSRegularExpression(pattern: namePattern, options: [.dotMatchesLineSeparators]),
@@ -1695,7 +1695,7 @@ private final class StardewEditorViewController: UIViewController {
         }
 
         let inventoryBody = String(sourceXML[itemsContents])
-        let existingTypePattern = #"<Item\\b[^>]*xsi:type=""# + NSRegularExpression.escapedPattern(for: className) + #"""#
+        let existingTypePattern = #"<Item\b[^>]*xsi:type=""# + NSRegularExpression.escapedPattern(for: className) + #"""#
         if let typeRegex = try? NSRegularExpression(pattern: existingTypePattern, options: [.dotMatchesLineSeparators]),
            typeRegex.firstMatch(in: inventoryBody, range: NSRange(inventoryBody.startIndex..., in: inventoryBody)) != nil {
             return nil
@@ -1722,8 +1722,8 @@ private final class StardewEditorViewController: UIViewController {
     private func xmlElementContents(tag: String, in xml: String, within outerRange: Range<String.Index>? = nil) -> Range<String.Index>? {
         let searchRange = outerRange ?? xml.startIndex..<xml.endIndex
         let escapedTag = NSRegularExpression.escapedPattern(for: tag)
-        let openPattern = "<\(escapedTag)\\b[^>]*>"
-        let closePattern = "</\(escapedTag)\\s*>"
+        let openPattern = "<\(escapedTag)\b[^>]*>"
+        let closePattern = "</\(escapedTag)\s*>"
         guard let openRegex = try? NSRegularExpression(pattern: openPattern, options: []),
               let closeRegex = try? NSRegularExpression(pattern: closePattern, options: []) else { return nil }
 
@@ -2093,7 +2093,7 @@ private final class StardewEditorViewController: UIViewController {
         guard next >= 1, next <= 999 else { showAlert("Quantity Limit", "Inventory stack quantity must be between 1 and 999."); return }
         guard let open = xml.range(of: "<items>"), let close = xml.range(of: "</items>", range: open.upperBound..<xml.endIndex) else { return }
         let body = String(xml[open.upperBound..<close.lowerBound])
-        let pattern = "<Item(?:\\s+[^>]*)?>(.*?)</Item>"
+        let pattern = "<Item(?:\s+[^>]*)?>(.*?)</Item>"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return }
         var ordinaryMatches: [NSTextCheckingResult] = []
         for match in regex.matches(in: body, range: NSRange(body.startIndex..., in: body)) {
@@ -2151,7 +2151,7 @@ private final class StardewEditorViewController: UIViewController {
         guard let player = xmlElementContents(tag: "player", in: xml),
               let range = xmlElementContents(tag: "items", in: xml, within: player) else { return [] }
         let body = String(xml[range])
-        let pattern = #"<Item\\b[^>]*/>|<Item\\b[^>]*>.*?</Item\\s*>"#
+        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\s*>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
         return regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { Range($0.range, in: body).map { String(body[$0]) } }
     }
@@ -2183,7 +2183,7 @@ private final class StardewEditorViewController: UIViewController {
               let range = xmlElementContents(tag: "items", in: xml, within: player) else { return nil }
         let body = String(xml[range]); let slots = inventorySlotFragments(in: xml)
         guard slots.indices.contains(index) else { return nil }
-        let pattern = #"<Item\\b[^>]*/>|<Item\\b[^>]*>.*?</Item\\s*>"#
+        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\s*>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
               let match = regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).dropFirst(index).first,
               let slotRange = Range(match.range, in: body) else { return nil }
@@ -2208,11 +2208,11 @@ private final class StardewEditorViewController: UIViewController {
         let tags = tag == "Stack" ? ["Stack", "stack"] : [tag]
         var changed = false
         for name in tags {
-            if let range = item.range(of: "<\\(name)>.*?</\\(name)>", options: .regularExpression) {
-                item.replaceSubrange(range, with: "<\\(name)>\\(value)</\\(name)>"); changed = true
+            if let range = item.range(of: "<\(name)>.*?</\(name)>", options: .regularExpression) {
+                item.replaceSubrange(range, with: "<\(name)>\(value)</\(name)>"); changed = true
             }
         }
-        if !changed && tag == "quality" { item = item.replacingOccurrences(of: "</Item>", with: "<quality>\\(value)</quality></Item>"); changed = true }
+        if !changed && tag == "quality" { item = item.replacingOccurrences(of: "</Item>", with: "<quality>\(value)</quality></Item>"); changed = true }
         return changed ? replaceInventorySlot(xml: xml, index: slot, fragment: item) : nil
     }
 
@@ -2220,8 +2220,8 @@ private final class StardewEditorViewController: UIViewController {
         let slots = inventorySlotFragments(in: xml)
         guard slots.indices.contains(slot), var item = Optional(slots[slot]), item.contains("xsi:type=") else { return nil }
         if let range = item.range(of: "<upgradeLevel>.*?</upgradeLevel>", options: .regularExpression) {
-            item.replaceSubrange(range, with: "<upgradeLevel>\\(level)</upgradeLevel>")
-        } else { item = item.replacingOccurrences(of: "</Item>", with: "<upgradeLevel>\\(level)</upgradeLevel></Item>") }
+            item.replaceSubrange(range, with: "<upgradeLevel>\(level)</upgradeLevel>")
+        } else { item = item.replacingOccurrences(of: "</Item>", with: "<upgradeLevel>\(level)</upgradeLevel></Item>") }
         return replaceInventorySlot(xml: xml, index: slot, fragment: item)
     }
 
@@ -2295,8 +2295,8 @@ private final class StardewEditorViewController: UIViewController {
 
     private func xmlElementContentRange(_ xml: String, tag: String) -> Range<String.Index>? {
         let escaped = NSRegularExpression.escapedPattern(for: tag)
-        guard let open = xml.range(of: "<\\s*" + escaped + "(?:\\s[^>]*)?>", options: .regularExpression),
-              let close = xml.range(of: "</\\s*" + escaped + "\\s*>", options: .regularExpression, range: open.upperBound..<xml.endIndex) else {
+        guard let open = xml.range(of: "<\s*" + escaped + "(?:\s[^>]*)?>", options: .regularExpression),
+              let close = xml.range(of: "</\s*" + escaped + "\s*>", options: .regularExpression, range: open.upperBound..<xml.endIndex) else {
             return nil
         }
         return open.upperBound..<close.lowerBound
@@ -2309,19 +2309,19 @@ private final class StardewEditorViewController: UIViewController {
 
     private func xmlTagValues(_ xml: String, tag: String) -> [String] {
         if tag == "experiencePoints" {
-            let wrapper = "<\\s*experiencePoints(?:\\s[^>]*)?>(.*?)</\\s*experiencePoints\\s*>"
+            let wrapper = "<\s*experiencePoints(?:\s[^>]*)?>(.*?)</\s*experiencePoints\s*>"
             guard let outer = try? NSRegularExpression(pattern: wrapper, options: [.dotMatchesLineSeparators]),
                   let match = outer.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)),
                   let innerRange = Range(match.range(at: 1), in: xml) else { return [] }
             let inner = String(xml[innerRange])
-            let ints = try? NSRegularExpression(pattern: "<\\s*int(?:\\s[^>]*)?>(.*?)</\\s*int\\s*>", options: [.dotMatchesLineSeparators])
+            let ints = try? NSRegularExpression(pattern: "<\s*int(?:\s[^>]*)?>(.*?)</\s*int\s*>", options: [.dotMatchesLineSeparators])
             return (ints?.matches(in: inner, range: NSRange(inner.startIndex..., in: inner)) ?? []).compactMap { item in
                 guard let valueRange = Range(item.range(at: 1), in: inner) else { return nil }
                 return String(inner[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
         let escaped = NSRegularExpression.escapedPattern(for: tag)
-        let pattern = "<\\s*" + escaped + "(?:\\s[^>]*)?>(.*?)</\\s*" + escaped + "\\s*>"
+        let pattern = "<\s*" + escaped + "(?:\s[^>]*)?>(.*?)</\s*" + escaped + "\s*>"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
         let range = NSRange(xml.startIndex..., in: xml)
         return regex.matches(in: xml, range: range).compactMap { match in
@@ -2333,7 +2333,7 @@ private final class StardewEditorViewController: UIViewController {
     }
 
     private func xmlValue(_ xml: String, tag: String) -> String? {
-        let pattern = "<\\s*" + NSRegularExpression.escapedPattern(for: tag) + "(?:\\s[^>]*)?>(.*?)</\\s*" + NSRegularExpression.escapedPattern(for: tag) + "\\s*>"
+        let pattern = "<\s*" + NSRegularExpression.escapedPattern(for: tag) + "(?:\s[^>]*)?>(.*?)</\s*" + NSRegularExpression.escapedPattern(for: tag) + "\s*>"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]), let match = regex.firstMatch(in: xml, range: NSRange(xml.startIndex..., in: xml)), let range = Range(match.range(at: 1), in: xml) else { return nil }
         return String(xml[range]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -2366,7 +2366,7 @@ private final class StardewEditorViewController: UIViewController {
             }
 
             if tag == "experiencePoints" {
-                let wrapperPattern = "(<\\s*experiencePoints(?:\\s[^>]*)?>)(.*?)(</\\s*experiencePoints\\s*>)"
+                let wrapperPattern = "(<\s*experiencePoints(?:\s[^>]*)?>)(.*?)(</\s*experiencePoints\s*>)"
                 guard let wrapperRegex = try? NSRegularExpression(pattern: wrapperPattern, options: [.dotMatchesLineSeparators]),
                       let wrapperMatch = wrapperRegex.firstMatch(in: targetXML, range: NSRange(targetXML.startIndex..., in: targetXML)),
                       let wrapperFull = Range(wrapperMatch.range, in: targetXML),
@@ -2374,7 +2374,7 @@ private final class StardewEditorViewController: UIViewController {
                       let wrapperInner = Range(wrapperMatch.range(at: 2), in: targetXML),
                       let wrapperClose = Range(wrapperMatch.range(at: 3), in: targetXML) else { continue }
                 var inner = String(targetXML[wrapperInner])
-                let intPattern = "(<\\s*int(?:\\s[^>]*)?>)(.*?)(</\\s*int\\s*>)"
+                let intPattern = "(<\s*int(?:\s[^>]*)?>)(.*?)(</\s*int\s*>)"
                 guard let intRegex = try? NSRegularExpression(pattern: intPattern, options: [.dotMatchesLineSeparators]) else { continue }
                 let intMatches = intRegex.matches(in: inner, range: NSRange(inner.startIndex..., in: inner))
                 guard intMatches.indices.contains(occurrence),
@@ -2388,7 +2388,7 @@ private final class StardewEditorViewController: UIViewController {
             }
 
             let escaped = NSRegularExpression.escapedPattern(for: tag)
-            let pattern = "(<\\s*" + escaped + "(?:\\s[^>]*)?>)(.*?)(</\\s*" + escaped + "\\s*>)"
+            let pattern = "(<\s*" + escaped + "(?:\s[^>]*)?>)(.*?)(</\s*" + escaped + "\s*>)"
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { continue }
             let range = NSRange(targetXML.startIndex..., in: targetXML)
             let matches = regex.matches(in: targetXML, range: range)
@@ -2448,7 +2448,7 @@ private final class StardewEditorViewController: UIViewController {
         guard let open = xml.range(of: "<friendshipData>"),
               let close = xml.range(of: "</friendshipData>", range: open.upperBound..<xml.endIndex) else { return [] }
         let body = String(xml[open.upperBound..<close.lowerBound])
-        let pattern = "<key>\\s*<string>(.*?)</string>\\s*</key>"
+        let pattern = "<key>\s*<string>(.*?)</string>\s*</key>"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
         let names = regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { match -> String? in
             guard let range = Range(match.range(at: 1), in: body) else { return nil }
