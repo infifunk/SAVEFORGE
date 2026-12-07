@@ -2094,7 +2094,7 @@ private final class StardewEditorViewController: UIViewController {
         guard let player = xmlElementContents(tag: "player", in: xml),
               let range = xmlElementContents(tag: "items", in: xml, within: player) else { return [] }
         let body = String(xml[range])
-        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\\s*>"#
+        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\s*>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
         return regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { Range($0.range, in: body).map { String(body[$0]) } }
     }
@@ -2126,7 +2126,7 @@ private final class StardewEditorViewController: UIViewController {
               let range = xmlElementContents(tag: "items", in: xml, within: player) else { return nil }
         let body = String(xml[range]); let slots = inventorySlotFragments(in: xml)
         guard slots.indices.contains(index) else { return nil }
-        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\\s*>"#
+        let pattern = #"<Item\b[^>]*/>|<Item\b[^>]*>.*?</Item\s*>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
               let match = regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).dropFirst(index).first,
               let slotRange = Range(match.range, in: body) else { return nil }
