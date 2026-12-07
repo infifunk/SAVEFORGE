@@ -209,7 +209,7 @@ private struct ChristmasLightsGarland: View {
                 .stroke(Color(red: 0.10, green: 0.38, blue: 0.20), style: StrokeStyle(lineWidth: 2, lineCap: .round))
 
                 HStack(alignment: .top, spacing: 0) {
-                    ForEach(bulbColors.indices, id: \\.self) { index in
+                    ForEach(bulbColors.indices, id: \.self) { index in
                         Circle()
                             .fill(bulbColors[index])
                             .frame(width: 6, height: 6)
@@ -315,7 +315,7 @@ private struct ForgeHeader: View {
                     Circle()
                         .stroke(Color(red: 0.12, green: 0.48, blue: 0.25), lineWidth: 8)
                         .frame(width: 66, height: 66)
-                    ForEach(0..<10, id: \\.self) { index in
+                    ForEach(0..<10, id: \.self) { index in
                         Image(systemName: "leaf.fill")
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(index.isMultiple(of: 2) ? Color(red: 0.12, green: 0.62, blue: 0.30) : Color(red: 0.07, green: 0.38, blue: 0.20))
