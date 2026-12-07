@@ -1204,7 +1204,6 @@ private final class StardewEditorViewController: UIViewController {
         ("Skills", "chart.bar.fill", "Skill levels and experience"),
         ("Relationships", "heart.fill", "Friendship and social records"),
         ("Farm", "house.fill", "Farm identity and world data"),
-        ("Tools", "hammer.fill", "Add and manage farm tools"),
         ("Progress", "trophy.fill", "Calendar and progression")
     ]
 
@@ -1330,10 +1329,6 @@ private final class StardewEditorViewController: UIViewController {
 
         if name == "Inventory" {
             showInventoryEditor(xml)
-            return
-        }
-        if name == "Tools" || name == "Equipment" {
-            showToolsEditor(xml)
             return
         }
         if ["Skills", "Relationships"].contains(name) {
@@ -1753,91 +1748,233 @@ private final class StardewEditorViewController: UIViewController {
 
     private func showInventoryEditor(_ xml: String) {
         let catalog = StardewCatalogManager.inventoryCatalog()
-        let installed = StardewCatalogManager.installedCount
+        let tools = StardewCatalogManager.toolCatalog()
+        let entries = inventoryItems(in: xml)
+        let ordinaryEntries = entries.filter { $0.id != -1 }
+        let toolEntries = entries.filter { $0.id == -1 }
 
-        content.addArrangedSubview(label("FARM INVENTORY", size: 12, color: gold))
-        content.addArrangedSubview(label("Add items from the downloaded game-data list. Choose a name from the scroll menu; item IDs are handled automatically.", size: 10, color: muted, bold: false))
-        content.addArrangedSubview(label("OFFLINE GAME DATA · \(installed)/\(StardewCatalogManager.totalCount) FILES · \(catalog.count) ITEMS AVAILABLE", size: 9, color: installed > 0 ? gold : muted))
+        content.addArrangedSubview(label("FARM INVENTORY", size: 15, color: gold))
+        content.addArrangedSubview(label("Unified item and tool inventory · tap a slot to edit it, or an empty slot to add something.", size: 10, color: muted, bold: false))
+        content.addArrangedSubview(label("OFFLINE CATALOG · \(catalog.count) ITEMS · \(tools.count) TOOL TYPES", size: 9, color: installedCountColor(catalog.count, tools.count)))
 
-        content.addArrangedSubview(button("ADD ITEM", detail: "Open the item list and choose what to add") { [weak self] in
-            guard let controller = self else { return }
-            let latestCatalog = StardewCatalogManager.inventoryCatalog()
-            guard !latestCatalog.isEmpty else {
-                controller.showAlert("ITEM LIST NOT READY", "Download GAME DATA (JSON) from the Stardew Valley page first. Once the item catalogs are installed, this button opens the item list.")
-                return
-            }
-
-            let options = latestCatalog.map { $0.name }
-            controller.presentScrollMenu(title: "ADD ITEM · CHOOSE FROM LIST", options: options) { [weak self] index in
-                guard let self, latestCatalog.indices.contains(index) else { return }
-                let item = latestCatalog[index]
-                let quantityPrompt = UIAlertController(
-                    title: "Add \(item.name)",
-                    message: "Choose how many to add to your farm inventory.",
-                    preferredStyle: .alert
-                )
-                quantityPrompt.addTextField { field in
-                    field.placeholder = "Quantity"
-                    field.keyboardType = .numberPad
-                    field.text = "1"
+        let slotCount = max(24, min(36, entries.count + 12))
+        let grid = UIStackView()
+        grid.axis = .vertical
+        grid.spacing = 7
+        for rowStart in stride(from: 0, to: slotCount, by: 6) {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = 7
+            row.distribution = .fillEqually
+            for slot in rowStart..<min(rowStart + 6, slotCount) {
+                let button = UIButton(type: .system)
+                button.backgroundColor = panel
+                button.layer.cornerRadius = 9
+                button.layer.borderWidth = 1
+                button.layer.borderColor = gold.withAlphaComponent(0.30).cgColor
+                button.titleLabel?.font = .systemFont(ofSize: 9, weight: .semibold)
+                button.titleLabel?.numberOfLines = 3
+                button.titleLabel?.textAlignment = .center
+                button.heightAnchor.constraint(equalToConstant: 58).isActive = true
+                if entries.indices.contains(slot) {
+                    let entry = entries[slot]
+                    let symbol = entry.id == -1 ? "⚒" : "◆"
+                    let quantity = entry.id == -1 ? "" : "\n×\(entry.quantity)"
+                    button.setTitle("\(symbol)\n\(entry.name)\(quantity)", for: .normal)
+                    button.setTitleColor(textColor, for: .normal)
+                    button.addAction(UIAction { [weak self] _ in self?.showUnifiedInventoryActions(slot: slot, entry: entry) }, for: .touchUpInside)
+                } else {
+                    button.setTitle("+\nEMPTY", for: .normal)
+                    button.setTitleColor(muted, for: .normal)
+                    button.addAction(UIAction { [weak self] _ in self?.presentUnifiedAddMenu() }, for: .touchUpInside)
                 }
-                quantityPrompt.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-                quantityPrompt.addAction(UIAlertAction(title: "ADD", style: .default) { [weak self] _ in
-                    guard let self else { return }
-                    let rawQuantity = quantityPrompt.textFields?.first?.text ?? "1"
-                    guard let quantity = Int(rawQuantity), (1...999).contains(quantity) else {
-                        self.showAlert("INVALID QUANTITY", "Enter a whole number from 1 to 999.")
-                        return
-                    }
-                    guard let current = self.saveData,
-                          let currentXML = String(data: current, encoding: .utf8),
-                          let updated = self.addObjectItem(xml: currentXML, id: item.id, name: item.name, quantity: quantity, quality: 0) else {
-                        self.showAlert("UNABLE TO ADD ITEM", "The current save does not contain a supported player inventory structure. No data was changed.")
-                        return
-                    }
-                    self.saveData = updated.data(using: .utf8)
-                    self.showAlert("ITEM ADDED", "\(item.name) ×\(quantity) was added to the working copy.")
-                    self.showSection("Inventory")
-                })
-                self.present(quantityPrompt, animated: true)
+                row.addArrangedSubview(button)
             }
-        })
-
-        let entries = inventoryItems(in: xml).filter { $0.id != -1 }
-        content.addArrangedSubview(label("CURRENT ITEMS · \(entries.count)", size: 12, color: gold))
-        if entries.isEmpty {
-            content.addArrangedSubview(label("Your farm inventory is empty. Tap ADD ITEM to choose an item from the downloaded list.", size: 10, color: muted, bold: false))
-        } else {
-            content.addArrangedSubview(button("OPEN INVENTORY", detail: "View, adjust, or remove items already in this farm") { [weak self] in
-                guard let controller = self, let data = controller.saveData, let currentXML = String(data: data, encoding: .utf8) else { return }
-                let currentEntries = controller.inventoryItems(in: currentXML).filter { $0.id != -1 }
-                let options = currentEntries.map { "\($0.name)  ·  ×\($0.quantity)" }
-                controller.presentScrollMenu(title: "FARM INVENTORY", options: options) { [weak self] index in
-                    guard let controller = self, currentEntries.indices.contains(index) else { return }
-                    let entry = currentEntries[index]
-                    let menu = UIAlertController(title: entry.name, message: "Quantity \(entry.quantity) · Quality \(entry.quality)", preferredStyle: .actionSheet)
-                    menu.addAction(UIAlertAction(title: "Increase Quantity (+1)", style: .default) { [weak self] _ in self?.adjustInventoryStack(at: index, delta: 1) })
-                    menu.addAction(UIAlertAction(title: "Decrease Quantity (−1)", style: .default) { [weak self] _ in self?.adjustInventoryStack(at: index, delta: -1) })
-                    menu.addAction(UIAlertAction(title: "Remove Item", style: .destructive) { [weak self] _ in
-                        guard let self, let data = self.saveData, let text = String(data: data, encoding: .utf8),
-                              let updated = self.removeInventoryItem(xml: text, index: index) else { return }
-                        self.saveData = updated.data(using: .utf8)
-                        self.showSection("Inventory")
-                    })
-                    menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-                    if let popover = menu.popoverPresentationController {
-                        menu.popoverPresentationController?.sourceView = controller.view
-                        popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.maxY - 40, width: 1, height: 1)
-                    }
-                    controller.present(menu, animated: true)
-                }
-            })
+            while row.arrangedSubviews.count < 6 { row.addArrangedSubview(UIView()) }
+            grid.addArrangedSubview(row)
         }
-
+        content.addArrangedSubview(grid)
+        content.addArrangedSubview(label("ITEMS · \(ordinaryEntries.count)     TOOLS · \(toolEntries.count)", size: 10, color: gold))
+        content.addArrangedSubview(button("ADD ITEM OR TOOL", detail: "Browse categorized item and tool catalogs") { [weak self] in self?.presentUnifiedAddMenu() })
         content.addArrangedSubview(button("Export Edited Farm", detail: "Create a separate edited save copy") { [weak self] in self?.exportSave() })
         content.addArrangedSubview(button("Back to Stardew Valley") { [weak self] in self?.navigationController?.popViewController(animated: true) })
     }
 
+    private func installedCountColor(_ itemCount: Int, _ toolCount: Int) -> UIColor {
+        return itemCount > 0 || toolCount > 0 ? UIColor.systemGreen : muted
+    }
+
+    private func presentUnifiedAddMenu() {
+        let menu = UIAlertController(title: "ADD TO INVENTORY", message: "Choose what to add.", preferredStyle: .actionSheet)
+        menu.addAction(UIAlertAction(title: "Browse Items", style: .default) { [weak self] _ in self?.presentUnifiedItemBrowser() })
+        menu.addAction(UIAlertAction(title: "Browse Tools", style: .default) { [weak self] _ in self?.presentUnifiedToolBrowser() })
+        menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = menu.popoverPresentationController {
+            menu.popoverPresentationController?.sourceView = view
+            menu.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 40, width: 1, height: 1)
+        }
+        present(menu, animated: true)
+    }
+
+    private func presentUnifiedItemBrowser() {
+        let catalog = StardewCatalogManager.inventoryCatalog()
+        guard !catalog.isEmpty else {
+            showAlert("ITEM CATALOG NOT READY", "Download the Stardew game-data catalogs first.")
+            return
+        }
+        let options = catalog.map { $0.name }
+        presentScrollMenu(title: "ADD ITEM · \(catalog.count) AVAILABLE", options: options) { [weak self] index in
+            guard let self, catalog.indices.contains(index) else { return }
+            let item = catalog[index]
+            let prompt = UIAlertController(title: item.name, message: "Choose stack quantity and quality.", preferredStyle: .alert)
+            prompt.addTextField { field in field.placeholder = "Quantity"; field.keyboardType = .numberPad; field.text = "1" }
+            prompt.addTextField { field in field.placeholder = "Quality (0, 1, 2, 4)"; field.keyboardType = .numberPad; field.text = "0" }
+            prompt.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            prompt.addAction(UIAlertAction(title: "ADD ITEM", style: .default) { [weak self] _ in
+                guard let self else { return }
+                let quantity = Int(prompt.textFields?.first?.text ?? "1") ?? 0
+                let quality = Int(prompt.textFields?.dropFirst().first?.text ?? "0") ?? -1
+                guard (1...999).contains(quantity), [0,1,2,4].contains(quality),
+                      let data = self.saveData, let xml = String(data: data, encoding: .utf8),
+                      let updated = self.addObjectItem(xml: xml, id: item.id, name: item.name, quantity: quantity, quality: quality) else {
+                    self.showAlert("INVALID ITEM", "Use a quantity from 1 to 999 and quality 0, 1, 2, or 4.")
+                    return
+                }
+                self.saveData = updated.data(using: .utf8)
+                self.showSection("Inventory")
+            })
+            self.present(prompt, animated: true)
+        }
+    }
+
+    private func presentUnifiedToolBrowser() {
+        let catalog = StardewCatalogManager.toolCatalog()
+        guard !catalog.isEmpty else {
+            showAlert("TOOL CATALOG NOT READY", "Download the Stardew game-data catalogs first.")
+            return
+        }
+        presentScrollMenu(title: "ADD TOOL", options: catalog.map { $0.name }) { [weak self] index in
+            guard let self, catalog.indices.contains(index),
+                  let data = self.saveData, let xml = String(data: data, encoding: .utf8) else { return }
+            let selected = catalog[index]
+            guard let updated = self.createToolAndInsert(xml: xml, className: selected.className, displayName: selected.name) else {
+                self.showAlert("TOOL NOT ADDED", "A matching tool may already exist, or this save does not contain a compatible inventory structure.")
+                return
+            }
+            self.saveData = updated.data(using: .utf8)
+            self.showSection("Inventory")
+        }
+    }
+
+    private func showUnifiedInventoryActions(slot: Int, entry: InventoryEntry) {
+        let message = entry.id == -1 ? "Tool · special properties are preserved in the save." : "Quantity: \(entry.quantity) · Quality: \(entry.quality)"
+        let alert = UIAlertController(title: entry.name, message: message, preferredStyle: .actionSheet)
+        if entry.id != -1 {
+            alert.addAction(UIAlertAction(title: "Change Quantity", style: .default) { [weak self] _ in self?.promptInventoryValue(slot: slot, entry: entry, editingQuality: false) })
+            alert.addAction(UIAlertAction(title: "Change Quality", style: .default) { [weak self] _ in self?.promptInventoryValue(slot: slot, entry: entry, editingQuality: true) })
+            alert.addAction(UIAlertAction(title: "Remove Item", style: .destructive) { [weak self] _ in
+                guard let self, let data = self.saveData, let xml = String(data: data, encoding: .utf8) else { return }
+                let ordinaryIndex = self.inventoryItems(in: xml).prefix(slot).filter { $0.id != -1 }.count
+                guard let updated = self.removeInventoryItem(xml: xml, index: ordinaryIndex) else { return }
+                self.saveData = updated.data(using: .utf8)
+                self.showSection("Inventory")
+            })
+        } else {
+            alert.addAction(UIAlertAction(title: "Tool details", style: .default) { [weak self] _ in
+                self?.showAlert(entry.name, "This is a typed Stardew tool. Its serialized upgrade and tool-specific fields are retained when the save is exported.")
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = alert.popoverPresentationController {
+            alert.popoverPresentationController?.sourceView = view
+            alert.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 40, width: 1, height: 1)
+        }
+        present(alert, animated: true)
+    }
+
+    private func promptInventoryValue(slot: Int, entry: InventoryEntry, editingQuality: Bool) {
+        let prompt = UIAlertController(title: editingQuality ? "CHANGE QUALITY" : "CHANGE QUANTITY", message: entry.name, preferredStyle: .alert)
+        prompt.addTextField { field in
+            field.keyboardType = .numberPad
+            field.text = editingQuality ? "\(entry.quality)" : "\(entry.quantity)"
+        }
+        prompt.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        prompt.addAction(UIAlertAction(title: "SAVE", style: .default) { [weak self] _ in
+            guard let self, let raw = prompt.textFields?.first?.text, let value = Int(raw),
+                  let data = self.saveData, let xml = String(data: data, encoding: .utf8) else { return }
+            if editingQuality && ![0,1,2,4].contains(value) {
+                self.showAlert("INVALID QUALITY", "Supported quality values are 0, 1, 2, and 4.")
+                return
+            }
+            if !editingQuality && !(1...999).contains(value) {
+                self.showAlert("INVALID QUANTITY", "Enter a value from 1 to 999.")
+                return
+            }
+            let ordinaryIndex = self.inventoryItems(in: xml).prefix(slot).filter { $0.id != -1 }.count
+            guard let updated = editingQuality
+                ? self.updateInventoryQuality(xml: xml, index: ordinaryIndex, quality: value)
+                : self.updateInventoryQuantity(xml: xml, index: ordinaryIndex, quantity: value) else {
+                self.showAlert("EDIT FAILED", "The selected item could not be updated.")
+                return
+            }
+            self.saveData = updated.data(using: .utf8)
+            self.showSection("Inventory")
+        })
+        present(prompt, animated: true)
+    }
+
+    private func updateInventoryQuantity(xml: String, index: Int, quantity: Int) -> String? {
+        return updateOrdinaryInventoryItem(xml: xml, index: index) { item in
+            var value = item
+            for tag in ["Stack", "stack"] {
+                if let range = value.range(of: "<\(tag)>\\d+</\(tag)>", options: .regularExpression) {
+                    value.replaceSubrange(range, with: "<\(tag)>\(quantity)</\(tag)>")
+                }
+            }
+            return value
+        }
+    }
+
+    private func updateInventoryQuality(xml: String, index: Int, quality: Int) -> String? {
+        return updateOrdinaryInventoryItem(xml: xml, index: index) { item in
+            var value = item
+            if let range = value.range(of: "<quality>.*?</quality>", options: .regularExpression) {
+                value.replaceSubrange(range, with: "<quality>\(quality)</quality>")
+            } else {
+                value = value.replacingOccurrences(of: "</Item>", with: "<quality>\(quality)</quality></Item>")
+            }
+            return value
+        }
+    }
+
+    private func updateOrdinaryInventoryItem(xml: String, index: Int, transform: (String) -> String) -> String? {
+        guard let player = xmlElementContents(tag: "player", in: xml),
+              let range = xmlElementContents(tag: "items", in: xml, within: player) else { return nil }
+        let body = String(xml[range])
+        let pattern = #"<Item(?:\s+[^>]*)?>.*?</Item>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return nil }
+        let matches = regex.matches(in: body, range: NSRange(body.startIndex..., in: body)).filter { match in
+            guard let itemRange = Range(match.range, in: body) else { return false }
+            return !body[itemRange].contains("xsi:type=\"Axe\"") &&
+                !body[itemRange].contains("xsi:type=\"Hoe\"") &&
+                !body[itemRange].contains("xsi:type=\"Pickaxe\"") &&
+                !body[itemRange].contains("xsi:type=\"WateringCan\"") &&
+                !body[itemRange].contains("xsi:type=\"FishingRod\"") &&
+                !body[itemRange].contains("xsi:type=\"MeleeWeapon\"") &&
+                !body[itemRange].contains("xsi:type=\"Scythe\"") &&
+                !body[itemRange].contains("xsi:type=\"Pan\"") &&
+                !body[itemRange].contains("xsi:type=\"MilkPail\"") &&
+                !body[itemRange].contains("xsi:type=\"Shears\"")
+        }
+        guard matches.indices.contains(index), let itemRange = Range(matches[index].range, in: body) else { return nil }
+        var updatedBody = body
+        updatedBody.replaceSubrange(itemRange, with: transform(String(body[itemRange])))
+        var updated = xml
+        updated.replaceSubrange(range, with: updatedBody)
+        return updated
+    }
+
+    private var installedCountForInventory: Int { StardewCatalogManager.installedCount }
     private func adjustInventoryStack(at index: Int, delta: Int) {
         guard let data = saveData, let xml = String(data: data, encoding: .utf8) else { return }
         let entries = inventoryItems(in: xml)
@@ -5736,7 +5873,6 @@ private struct GameInfo: Identifiable {
                 EditorModule(title: "Skills", detail: "Skill levels and experience", symbol: "chart.bar"),
                 EditorModule(title: "Relationships", detail: "Friendship and social data", symbol: "heart"),
                 EditorModule(title: "Farm", detail: "Farm identity and world data", symbol: "house"),
-                EditorModule(title: "Equipment", detail: "Tools and equipped items", symbol: "hammer"),
                 EditorModule(title: "Progress", detail: "Calendar and progression", symbol: "trophy")
             ]
         ),
