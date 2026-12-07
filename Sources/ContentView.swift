@@ -100,6 +100,11 @@ private final class SFThemeManager: ObservableObject {
             NotificationCenter.default.post(name: .saveforgeThemeDidChange, object: selectedTheme)
         }
     }
+    func refreshForCalendarChange() {
+        objectWillChange.send()
+        NotificationCenter.default.post(name: .saveforgeThemeDidChange, object: activeTheme)
+    }
+
     private init() {
         let saved = UserDefaults.standard.string(forKey: preferenceKey) ?? SFTheme.cyberForge.rawValue
         selectedTheme = SFTheme(rawValue: saved) ?? .cyberForge
@@ -108,6 +113,7 @@ private final class SFThemeManager: ObservableObject {
 
 struct ContentView: View {
     @ObservedObject private var themeManager = SFThemeManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -139,6 +145,11 @@ struct ContentView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarHidden(true)
         .preferredColorScheme(.dark)
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                themeManager.refreshForCalendarChange()
+            }
+        }
     }
 }
 
