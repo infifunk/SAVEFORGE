@@ -30,7 +30,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return "Cool blue accents with deep navy panels"
         case .ember: return "Warm orange and bronze accents"
         case .forest: return "Emerald accents with dark green panels"
-        case .christmasForge: return "Evergreen, winter gold, and festive red accents"
+        case .christmasForge: return "Classic Christmas red, evergreen, and snow-white accents"
         }
     }
     var accent: Color {
@@ -39,7 +39,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.38, green: 0.63, blue: 1.00)
         case .ember: return Color(red: 1.00, green: 0.48, blue: 0.20)
         case .forest: return Color(red: 0.30, green: 0.82, blue: 0.55)
-        case .christmasForge: return Color(red: 0.12, green: 0.72, blue: 0.42)
+        case .christmasForge: return Color(red: 0.10, green: 0.82, blue: 0.38)
         }
     }
     var gold: Color {
@@ -48,7 +48,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.65, green: 0.76, blue: 1.00)
         case .ember: return Color(red: 1.00, green: 0.72, blue: 0.36)
         case .forest: return Color(red: 0.76, green: 0.86, blue: 0.42)
-        case .christmasForge: return Color(red: 1.00, green: 0.76, blue: 0.30)
+        case .christmasForge: return Color(red: 0.92, green: 0.16, blue: 0.22)
         }
     }
     var background: Color {
@@ -57,7 +57,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.012, green: 0.018, blue: 0.040)
         case .ember: return Color(red: 0.035, green: 0.018, blue: 0.012)
         case .forest: return Color(red: 0.012, green: 0.027, blue: 0.020)
-        case .christmasForge: return Color(red: 0.008, green: 0.025, blue: 0.018)
+        case .christmasForge: return Color(red: 0.008, green: 0.040, blue: 0.024)
         }
     }
     var panel: Color {
@@ -66,7 +66,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.045, green: 0.060, blue: 0.105)
         case .ember: return Color(red: 0.085, green: 0.047, blue: 0.030)
         case .forest: return Color(red: 0.035, green: 0.075, blue: 0.052)
-        case .christmasForge: return Color(red: 0.025, green: 0.075, blue: 0.045)
+        case .christmasForge: return Color(red: 0.045, green: 0.085, blue: 0.055)
         }
     }
     var artwork: Color {
@@ -75,7 +75,7 @@ private enum SFTheme: String, CaseIterable, Identifiable {
         case .midnight: return Color(red: 0.020, green: 0.032, blue: 0.070)
         case .ember: return Color(red: 0.045, green: 0.025, blue: 0.018)
         case .forest: return Color(red: 0.018, green: 0.045, blue: 0.030)
-        case .christmasForge: return Color(red: 0.012, green: 0.048, blue: 0.028)
+        case .christmasForge: return Color(red: 0.012, green: 0.052, blue: 0.030)
         }
     }
     var border: Color { accent.opacity(0.34) }
