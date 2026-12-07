@@ -8,7 +8,7 @@ import WebKit
 import Compression
 
 let appName = "SAVEFORGE"
-let version = "1.0.5"
+let version = "1.0.6"
 let developer = "Cyber Forge"
 
 // MARK: - App theme preferences
