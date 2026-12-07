@@ -1913,10 +1913,6 @@ private final class StardewEditorViewController: UIViewController {
         present(prompt, animated: true)
     }
 
-    private func installedCountColor(_ itemCount: Int, _ toolCount: Int) -> UIColor {
-        return itemCount > 0 || toolCount > 0 ? UIColor.systemGreen : muted
-    }
-
     private func presentUnifiedAddMenu() {
         let menu = UIAlertController(title: "ADD TO INVENTORY", message: "Choose what to add.", preferredStyle: .actionSheet)
         menu.addAction(UIAlertAction(title: "Browse Items", style: .default) { [weak self] _ in self?.presentUnifiedItemBrowser() })
