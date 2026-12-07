@@ -88,15 +88,23 @@ private extension Notification.Name {
 private final class SFThemeManager: ObservableObject {
     static let shared = SFThemeManager()
     private let preferenceKey = "SAVEFORGE.SelectedTheme"
+    private let hasUserSelectedThemeKey = "SAVEFORGE.HasUserSelectedTheme"
 
+    // December supplies a seasonal default only until the user makes a choice.
+    // Any manual selection always takes precedence over the calendar.
     var activeTheme: SFTheme {
+        let hasUserSelectedTheme = UserDefaults.standard.bool(forKey: hasUserSelectedThemeKey)
         let month = Calendar.current.component(.month, from: Date())
-        return month == 12 && selectedTheme == .cyberForge ? .christmasForge : selectedTheme
+        if !hasUserSelectedTheme && month == 12 {
+            return .christmasForge
+        }
+        return selectedTheme
     }
 
     @Published var selectedTheme: SFTheme {
         didSet {
             UserDefaults.standard.set(selectedTheme.rawValue, forKey: preferenceKey)
+            UserDefaults.standard.set(true, forKey: hasUserSelectedThemeKey)
             NotificationCenter.default.post(name: .saveforgeThemeDidChange, object: selectedTheme)
         }
     }
