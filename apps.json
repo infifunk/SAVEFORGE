@@ -1,5 +1,6 @@
+
 {
-  "name": "SAVEFORGE",
+  "name": "InfiFunk Apps",
   "identifier": "com.infifunk.saveforge.source",
   "sourceURL": "https://raw.githubusercontent.com/infifunk/SAVEFORGE/main/apps.json",
   "apps": [
@@ -15,8 +16,24 @@
         {
           "version": "1.0.6",
           "date": "2026-12-07",
-          "downloadURL": "https://github.com/infifunk/SAVEFORGE/releases/latest/download/SAVEFORGE-v1.0.6.ipa",
-          "size": 0
+          "downloadURL": "https://github.com/infifunk/SAVEFORGE/releases/download/v1.0.6/SAVEFORGE-v1.0.6.ipa",
+          "size": 5438806
+        }
+      ]
+    },
+    {
+      "name": "SteamVault",
+      "bundleIdentifier": "com.github.infifunk.steamvault",
+      "developerName": "InfiFunk",
+      "subtitle": "Steam Game Downloader",
+      "localizedDescription": "SteamVault is an iOS-native Steam game file downloader. Connect your Steam account, browse your library, and download supported game files and depots. Includes download progress, game file browsing, and LAN peer-transfer functionality. Requires iOS 17.0 or later. SteamVault does not emulate Windows or launch games.",
+      "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-09",
+          "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.1.0/SteamVault-0.1.0.ipa",
+          "size": 2114045
         }
       ]
     }
