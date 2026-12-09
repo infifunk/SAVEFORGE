@@ -1,8 +1,8 @@
-
 {
   "name": "InfiFunk Apps",
   "identifier": "com.infifunk.saveforge.source",
   "sourceURL": "https://raw.githubusercontent.com/infifunk/SAVEFORGE/main/apps.json",
+  "iconURL": "https://github.com/infifunk.png",
   "apps": [
     {
       "name": "SAVEFORGE",
