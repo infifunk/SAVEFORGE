@@ -30,7 +30,7 @@
       "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
       "versions": [
         {
-          "version": "0.2.0",
+          "version": "0.2.7",
           "date": "2026-12-10",
           "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.7/SteamVault-0.2.7.ipa",
           "size": 2114045
