@@ -26,7 +26,7 @@
       "bundleIdentifier": "com.github.infifunk.steamvault",
       "developerName": "InfiFunk",
       "subtitle": "Steam Game Downloader for iOS/iPadOS.",
-      "localizedDescription": "SteamVault is an iOS-native Steam game file downloader. Connect your Steam account, browse your library, and download supported game files and depots. Includes download progress, game file browsing, and LAN peer-transfer functionality. Requires iOS 17.0 or later. SteamVault does not emulate Windows or launch games.",
+      "localizedDescription": "SteamVault is an iOS-native Steam game file downloader. Connect your Steam account, browse your library, and download supported game files and depots. Includes download progress, game file browsing, ZIP validation, and storage management. Requires iOS 17.0 or later. SteamVault does not emulate Windows or launch games.",
       "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
       "versions": [
         {
