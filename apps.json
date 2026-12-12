@@ -30,10 +30,10 @@
       "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
       "versions": [
         {
-          "version": "0.2.13",
-          "date": "2026-12-11",
-          "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.13/SteamVault-0.2.13.ipa",
-          "size": 2422720
+          "version": "0.2.14",
+          "date": "2026-12-12",
+          "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.14/SteamVault-0.2.14.ipa",
+          "size": 2446614
         }
       ]
     }
