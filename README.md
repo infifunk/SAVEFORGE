@@ -194,3 +194,18 @@ https://discord.gg/44gZWmEVzy⁠
 SAVEFORGE — Cyber Forge
 
 Your saves. Your games. Your control.
+
+# Automated Releases and SideStore Updates
+
+SAVEFORGE publishes unsigned iOS IPAs and updates its SideStore-compatible source manifest through GitHub Actions.
+
+To publish a release:
+
+1. Update `MARKETING_VERSION` in `project.yml` and commit the change to the source branch.
+2. Create and push a matching version tag from that commit (for example, `v1.0.7`). The tag version must exactly match `MARKETING_VERSION`.
+3. The **Release SAVEFORGE** workflow builds the simulator target, archives the iOS app, packages the unsigned IPA, and creates or updates the matching GitHub release.
+4. The workflow then updates `apps.json` on `main` with the release version, publication date, IPA download URL, and exact file size. GitHub Pages serves the updated source manifest at the URL above.
+
+The workflow can also be started manually from GitHub Actions by selecting **Release SAVEFORGE** and providing an existing version tag. Re-running a release replaces the matching IPA asset and refreshes its manifest entry; it does not create duplicate version entries.
+
+**Source URL:** https://infifunk.github.io/SAVEFORGE/apps.json
