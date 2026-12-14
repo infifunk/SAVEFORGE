@@ -71,7 +71,7 @@ jobs:
             echo "::error::Could not read CFBundleVersion from the IPA."
             exit 1
           fi
-          if [[ "$BUNDLE_ID" != "com.github.infifunk.SAVEFORGE" ]]; then
+          if [[ "$BUNDLE_ID" != "com.infifunk.SAVEFORGE" ]]; then
             echo "::error::Unexpected bundle identifier in IPA: $BUNDLE_ID"
             exit 1
           fi
@@ -106,7 +106,7 @@ jobs:
             .name == "SAVEFORGE"
             and .identifier == "com.infifunk.saveforge.source"
             and .apps[0].name == "SAVEFORGE"
-            and .apps[0].bundleIdentifier == "com.github.infifunk.SAVEFORGE"
+            and .apps[0].bundleIdentifier == "com.infifunk.SAVEFORGE"
             and (.apps[0].versions | length > 0)
             and (.apps[0].versions[0].version | type == "string" and length > 0)
             and (.apps[0].versions[0].buildVersion | type == "string" and length > 0)
