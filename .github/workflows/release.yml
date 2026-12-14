@@ -1,0 +1,218 @@
+name: Release SAVEFORGE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing version tag to build and publish (for example v1.0.7)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: saveforge-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build, publish, and update SideStore source
+    runs-on: macos-15-intel
+    steps:
+      - name: Resolve release tag
+        id: release
+        env:
+          EVENT_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="$EVENT_TAG"
+          if [[ ! "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,3}([.-][A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]; then
+            echo "::error::Invalid release tag: $TAG"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify project version matches tag
+        env:
+          EXPECTED_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          PROJECT_VERSION="$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*["'\'']\{0,1\}\([^"'\'' ]*\).*/\1/p' project.yml | head -n 1)"
+          if [[ -z "$PROJECT_VERSION" ]]; then
+            echo "::error::MARKETING_VERSION was not found in project.yml"
+            exit 1
+          fi
+          if [[ "$PROJECT_VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::Tag version $EXPECTED_VERSION does not match project.yml MARKETING_VERSION $PROJECT_VERSION"
+            exit 1
+          fi
+          echo "Building SAVEFORGE $PROJECT_VERSION"
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare app icon asset catalog
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+          cp Resources/AppIcon.png Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cat > Assets.xcassets/AppIcon.appiconset/Contents.json <<'EOF'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          EOF
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild \
+            -project SAVEFORGE.xcodeproj \
+            -scheme SAVEFORGE \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Archive for physical iOS devices
+        run: |
+          xcodebuild \
+            -project SAVEFORGE.xcodeproj \
+            -scheme SAVEFORGE \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SAVEFORGE.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package unsigned IPA
+        id: package
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/SAVEFORGE.xcarchive/Products/Applications/SAVEFORGE.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/SAVEFORGE.app"
+          cd "$RUNNER_TEMP/ipa"
+          IPA="$RUNNER_TEMP/SAVEFORGE-$VERSION.ipa"
+          /usr/bin/zip -qry "$IPA" Payload
+          test -s "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -f%z "$IPA")" >> "$GITHUB_OUTPUT"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+
+      - name: Create GitHub release and upload IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          IPA: ${{ steps.package.outputs.ipa }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+          else
+            gh release create "$TAG" "$IPA" \
+              --title "SAVEFORGE $TAG" \
+              --generate-notes
+          fi
+
+      - name: Checkout main for source manifest
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: manifest
+          token: ${{ github.token }}
+
+      - name: Update apps.json
+        working-directory: manifest
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          IPA_SIZE: ${{ steps.package.outputs.size }}
+        run: |
+          set -euo pipefail
+          test -f apps.json
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/SAVEFORGE-$VERSION.ipa"
+          RELEASE_DATE="$(date -u +%Y-%m-%d)"
+          TMP="$(mktemp)"
+          jq --arg version "$VERSION" \
+             --arg date "$RELEASE_DATE" \
+             --arg url "$DOWNLOAD_URL" \
+             --argjson size "$IPA_SIZE" '
+            .apps[0].versions = (
+              ([.apps[0].versions[]? | select(.version != $version)] + [{
+                version: $version,
+                date: $date,
+                downloadURL: $url,
+                size: $size
+              }])
+              | sort_by(.version)
+              | reverse
+            )
+          ' apps.json > "$TMP"
+          jq -e '.apps[0].versions[0].version == $version' --arg version "$VERSION" "$TMP" >/dev/null
+          mv "$TMP" apps.json
+          jq . apps.json >/dev/null
+
+      - name: Commit updated source manifest
+        working-directory: manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps.json
+          if git diff --cached --quiet; then
+            echo "apps.json already contains this release."
+            exit 0
+          fi
+          git commit -m "Update SAVEFORGE source for v$VERSION"
+          git push origin HEAD:main
+
+      - name: Release summary
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          {
+            echo "## SAVEFORGE release published"
+            echo "- Version: $VERSION"
+            echo "- Tag: $TAG"
+            echo "- IPA: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SAVEFORGE-$VERSION.ipa"
+            echo "- SideStore manifest: https://infifunk.github.io/SAVEFORGE/apps.json"
+          } >> "$GITHUB_STEP_SUMMARY"
