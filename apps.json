@@ -6,7 +6,7 @@
   "apps": [
     {
       "name": "SAVEFORGE",
-      "bundleIdentifier": "com.github.infifunk.SAVEFORGE",
+      "bundleIdentifier": "com.infifunk.SAVEFORGE",
       "developerName": "InfiFunk",
       "subtitle": "On device save editor for iOS/iPadOS.",
       "localizedDescription": "SAVEFORGE is an iOS game save editor built by InfiFunk.",
