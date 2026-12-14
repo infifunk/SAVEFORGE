@@ -15,13 +15,13 @@
       "versions": [
         {
           "version": "1.0.7",
+          "buildVersion": "1",
           "date": "2026-12-14T03:02:08Z",
+          "localizedDescription": "# SAVEFORGE Update\r\n\r\n## Fixes\r\n* Fallout Shelter\r\n> * Export spd.dat was accidentally removed from UI during last update. This fixes that.",
           "downloadURL": "https://github.com/infifunk/SAVEFORGE/releases/download/v1.0.7/SAVEFORGE-1.0.7.ipa",
           "size": 5439450,
-          "sha256": "4bfd8aaf7e13da807623829cd3dec2fdf46e181278c48c87b6530278d3f9ad6b",
-          "buildVersion": "1",
           "minOSVersion": "16.0",
-          "localizedDescription": "## Fixes\n\n- Fallout Shelter: Restored the export option for spd.dat."
+          "sha256": "4bfd8aaf7e13da807623829cd3dec2fdf46e181278c48c87b6530278d3f9ad6b"
         },
         {
           "version": "1.0.6",
