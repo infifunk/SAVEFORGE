@@ -22,24 +22,26 @@ jobs:
         with:
           ref: main
 
-      - name: Build SideStore source from published GitHub release
+      - name: Build SideStore source from GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="${EVENT_TAG:-}"
-          if [[ -z "$RELEASE_TAG" ]]; then
-            RELEASE_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
+          if [[ -z "${RELEASE_TAG:-}" ]]; then
+            RELEASE_TAG="$(gh release view --json tagName --jq .tagName)"
           fi
           if [[ -z "$RELEASE_TAG" || "$RELEASE_TAG" == "null" ]]; then
             echo "::error::No published GitHub release was found."
             exit 1
           fi
+          echo "Publishing SAVEFORGE app source for ${RELEASE_TAG}"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+
           RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
           VERSION="$(jq -r '.tag_name | ltrimstr("v")' <<< "$RELEASE_JSON")"
           PUBLISHED_AT="$(jq -r '.published_at // .created_at' <<< "$RELEASE_JSON")"
-          RELEASE_NOTES="$(jq -r '.body // ""' <<< "$RELEASE_JSON")"
+          NOTES="$(jq -r '.body // ""' <<< "$RELEASE_JSON")"
           ASSET="$(jq -c '[.assets[] | select(.name | endswith(".ipa"))] | first // empty' <<< "$RELEASE_JSON")"
           if [[ -z "$ASSET" ]]; then
             echo "::error::Release ${RELEASE_TAG} has no IPA asset."
@@ -48,22 +50,23 @@ jobs:
 
           DOWNLOAD_URL="$(jq -r '.browser_download_url' <<< "$ASSET")"
           SIZE="$(jq -r '.size' <<< "$ASSET")"
-          EXPECTED_SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
-          curl -fsSL "$DOWNLOAD_URL" -o "$RUNNER_TEMP/SAVEFORGE-release.ipa"
-          ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/SAVEFORGE-release.ipa" | awk '{print $1}')"
-          if [[ -n "$EXPECTED_SHA256" && "$EXPECTED_SHA256" != "$ACTUAL_SHA256" ]]; then
-            echo "::error::GitHub release asset SHA-256 does not match the downloaded IPA."
+          SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
+          curl -fsSL "$DOWNLOAD_URL" -o "$RUNNER_TEMP/SAVEFORGE-update.ipa"
+          ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/SAVEFORGE-update.ipa" | awk '{print $1}')"
+          if [[ -n "$SHA256" && "$SHA256" != "$ACTUAL_SHA256" ]]; then
+            echo "::error::GitHub release asset digest did not match the downloaded IPA."
             exit 1
           fi
+          SHA256="$ACTUAL_SHA256"
 
-          APP_INFO_PATH="$(unzip -Z1 "$RUNNER_TEMP/SAVEFORGE-release.ipa" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -n 1)"
+          APP_INFO_PATH="$(unzip -Z1 "$RUNNER_TEMP/SAVEFORGE-update.ipa" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -n 1)"
           if [[ -z "$APP_INFO_PATH" ]]; then
             echo "::error::The release IPA does not contain Payload/<app>.app/Info.plist."
             exit 1
           fi
-          unzip -p "$RUNNER_TEMP/SAVEFORGE-release.ipa" "$APP_INFO_PATH" > "$RUNNER_TEMP/SAVEFORGE-Info.plist"
-          BUILD_VERSION="$(python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1], "rb")); print(p.get("CFBundleVersion", ""))' "$RUNNER_TEMP/SAVEFORGE-Info.plist")"
-          BUNDLE_ID="$(python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1], "rb")); print(p.get("CFBundleIdentifier", ""))' "$RUNNER_TEMP/SAVEFORGE-Info.plist")"
+          unzip -p "$RUNNER_TEMP/SAVEFORGE-update.ipa" "$APP_INFO_PATH" > "$RUNNER_TEMP/SAVEFORGE-Info.plist"
+          BUILD_VERSION="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1], "rb")).get("CFBundleVersion", ""))' "$RUNNER_TEMP/SAVEFORGE-Info.plist")"
+          BUNDLE_ID="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1], "rb")).get("CFBundleIdentifier", ""))' "$RUNNER_TEMP/SAVEFORGE-Info.plist")"
           if [[ -z "$BUILD_VERSION" ]]; then
             echo "::error::Could not read CFBundleVersion from the IPA."
             exit 1
@@ -73,13 +76,12 @@ jobs:
             exit 1
           fi
 
-          RELEASE_DATE="${PUBLISHED_AT:0:10}"
           jq --arg version "$VERSION" \
              --arg buildVersion "$BUILD_VERSION" \
-             --arg date "$RELEASE_DATE" \
-             --arg notes "$RELEASE_NOTES" \
+             --arg date "$PUBLISHED_AT" \
+             --arg notes "$NOTES" \
              --arg downloadURL "$DOWNLOAD_URL" \
-             --arg sha256 "$ACTUAL_SHA256" \
+             --arg sha256 "$SHA256" \
              --argjson size "$SIZE" '
             .apps[0].versions = (
               ([{
@@ -89,18 +91,31 @@ jobs:
                 localizedDescription: $notes,
                 downloadURL: $downloadURL,
                 size: $size,
+                minOSVersion: "16.0",
                 sha256: $sha256
               }] + ([.apps[0].versions[]? | select(.version != $version)]))
               | .[:10]
             )
           ' apps.json > "$RUNNER_TEMP/apps.json"
-          jq -e --arg version "$VERSION" --arg build "$BUILD_VERSION" \
-            '.apps[0].versions[0].version == $version and .apps[0].versions[0].buildVersion == $build' \
-            "$RUNNER_TEMP/apps.json" >/dev/null
           mv "$RUNNER_TEMP/apps.json" apps.json
+
+      - name: Validate source JSON
+        run: |
+          set -euo pipefail
+          jq -e '
+            .name == "SAVEFORGE"
+            and .identifier == "com.infifunk.saveforge.source"
+            and .apps[0].name == "SAVEFORGE"
+            and .apps[0].bundleIdentifier == "com.github.infifunk.SAVEFORGE"
+            and (.apps[0].versions | length > 0)
+            and (.apps[0].versions[0].version | type == "string" and length > 0)
+            and (.apps[0].versions[0].buildVersion | type == "string" and length > 0)
+            and (.apps[0].versions[0].downloadURL | startswith("https://"))
+            and (.apps[0].versions[0].sha256 | test("^[a-f0-9]{64}$"))
+            and (.apps[0].versions[0].size | type == "number" and . > 0)
+            and .apps[0].versions[0].minOSVersion == "16.0"
+          ' apps.json
           jq . apps.json >/dev/null
-          echo "Published SAVEFORGE $VERSION (build $BUILD_VERSION), $SIZE bytes, SHA-256 $ACTUAL_SHA256"
-          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
 
       - name: Commit updated source
         run: |
@@ -109,8 +124,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps.json
           if git diff --cached --quiet; then
-            echo "SideStore source is already current."
+            echo "Source feed already current."
             exit 0
           fi
-          git commit -m "Update SAVEFORGE source for ${RELEASE_TAG}"
+          git commit -m "Update SAVEFORGE app source for ${RELEASE_TAG}"
           git push origin HEAD:main
