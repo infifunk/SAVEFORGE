@@ -6604,13 +6604,29 @@ private final class FalloutSeasonPassController: UITableViewController, UIDocume
     }
 
     private func footer() -> UIView {
-        let label = UILabel(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 76))
-        label.text = "SAVEFORGE • SPD.DAT EDITOR\nPremium ownership is displayed for diagnostics. Paid access remains subject to Bethesda / platform purchase verification."
+        let width = max(view.bounds.width, UIScreen.main.bounds.width)
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 142))
+
+        let exportButton = UIButton(type: .system)
+        exportButton.frame = CGRect(x: 16, y: 12, width: width - 32, height: 50)
+        exportButton.setTitle("EXPORT SPD.DAT", for: .normal)
+        exportButton.setImage(UIImage(systemName: "square.and.arrow.up"), for: .normal)
+        exportButton.titleLabel?.font = .monospacedSystemFont(ofSize: 14, weight: .bold)
+        exportButton.tintColor = .black
+        exportButton.backgroundColor = SFUIKitTheme.gold
+        exportButton.layer.cornerRadius = 12
+        exportButton.accessibilityIdentifier = "export-spd-dat"
+        exportButton.addTarget(self, action: #selector(exportSeasonData), for: .touchUpInside)
+        container.addSubview(exportButton)
+
+        let label = UILabel(frame: CGRect(x: 16, y: 72, width: width - 32, height: 62))
+        label.text = "SAVEFORGE • SPD.DAT EDITOR\nExports a verified, encrypted edited copy. Your imported original is never overwritten."
         label.textColor = .secondaryLabel
         label.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
         label.numberOfLines = 3
         label.textAlignment = .center
-        return label
+        container.addSubview(label)
+        return container
     }
 
     @objc private func importSeasonData() {
